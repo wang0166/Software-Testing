@@ -28,12 +28,17 @@ function UsersContent() {
   const [q, setQ] = useState('');
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
+  const [teamFilter, setTeamFilter] = useState('');
   const [page, setPage] = useState(1);
   const dq = useDebounce(q);
+  const organizationAvailable = supports('organization');
   // 分页和筛选交给数据层；真实模式完全不读取本地演示补丁。
-  const list = useAsync(() => api.listUsers({ keyword: dq.trim(), role: roleFilter, status: statusFilter, page, size: PAGE_SIZE }), [dq, roleFilter, statusFilter, page]);
-  const departments = useAsync(() => supports('organization') ? api.listDepartments() : Promise.resolve([]));
-  const teams = useAsync(() => supports('organization') ? api.listTeams() : Promise.resolve([]));
+  const list = useAsync(() => api.listUsers({
+    keyword: dq.trim(), role: roleFilter, status: statusFilter, departmentId: departmentFilter, teamId: teamFilter, page, size: PAGE_SIZE,
+  }), [dq, roleFilter, statusFilter, departmentFilter, teamFilter, page]);
+  const departments = useAsync(() => organizationAvailable ? api.listDepartments() : Promise.resolve([]));
+  const teams = useAsync(() => organizationAvailable ? api.listTeams() : Promise.resolve([]));
   const [editing, setEditing] = useState<UserRow | null>(null);
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(emptyForm);
@@ -54,7 +59,8 @@ function UsersContent() {
   const rows = list.data?.items ?? [];
   const total = list.data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const orgReady = supports('organization') && !departments.loading && !teams.loading && !departments.error && !teams.error;
+  const orgReady = organizationAvailable && !departments.loading && !teams.loading && !departments.error && !teams.error;
+  const filterTeamOptions = (teams.data ?? []).filter(team => team.parentId === departmentFilter);
   useEffect(() => { if (!list.loading && !list.error && page > pages) setPage(pages); }, [list.loading, list.error, page, pages]);
   const roleMeta = ROLE_META.find(role => role.label === form.role);
   const deptLocked = roleMeta?.departmentId === '必须为空';
@@ -175,9 +181,13 @@ function UsersContent() {
     if (!demo || !await confirm({ title: '移除此演示账号？', desc: '仅影响本地演示数据，可通过恢复演示数据重置。', okText: '移除', danger: true })) return;
     api.removeDemoUser(user.id); writeOpLog('移除用户', '本地演示操作'); list.reload(); setDetail(null); toast.push('ok', '演示账号已移除');
   };
+  const resetFilters = () => {
+    setQ(''); setRoleFilter(''); setStatusFilter('');
+    setDepartmentFilter(''); setTeamFilter(''); setPage(1); list.reload();
+  };
   const resetDemo = async () => {
     if (!demo || !await confirm({ title: '恢复演示数据？', desc: '清除本浏览器的演示账号新增、编辑、状态和移除记录。', okText: '恢复', danger: true })) return;
-    api.resetDemoUsers(); setQ(''); setRoleFilter(''); setStatusFilter(''); setPage(1); list.reload(); toast.push('ok', '已恢复演示数据');
+    api.resetDemoUsers(); resetFilters(); toast.push('ok', '已恢复演示数据');
   };
   const closePassword = () => { if (!resetPending.current) { setPwTarget(null); setPwValue(''); setPwError(''); } };
   const resetPassword = async () => {
@@ -199,14 +209,22 @@ function UsersContent() {
     <div className="pd-hero"><div><span className="pd-eyebrow">人员与账号</span><h2>用户管理 <span className="pd-heading-count">{list.loading ? '…' : total}</span></h2><p>维护成员账号和组织归属</p></div><button className="pd-btn primary" disabled={!orgReady} onClick={() => openUser(null)}><Icon name="plus" />新增用户</button></div>
     {!orgReady && <div className="pd-notice">组织信息尚未就绪，暂时无法新增或调整归属。{(departments.error || teams.error) && <button className="pd-btn text" onClick={() => { departments.reload(); teams.reload(); }}>重新加载</button>}</div>}
     <div className="pd-card pd-user-list">
-      <div className="pd-card-head pd-list-head"><h3 className="pd-sub">{q || roleFilter || statusFilter ? '筛选结果' : '全部账号'}</h3><div className="pd-actions">
+      <div className="pd-card-head pd-list-head"><h3 className="pd-sub">{q || roleFilter || statusFilter || departmentFilter || teamFilter ? '筛选结果' : '全部账号'}</h3><div className="pd-actions">
         <button className="pd-btn quiet" disabled={list.loading || !!list.error || !rows.length} onClick={() => downloadCSV('users-page-' + page + '.csv', [['账号', '姓名', '部门', '团队', '角色', '状态'], ...rows.map(user => [user.username, user.name, user.dept, user.team, user.role, user.status])])}><Icon name="download" />导出当前页</button>
         {demo && <button className="pd-btn quiet" onClick={resetDemo}>恢复演示数据</button>}
       </div></div>
       <div className="pd-filter-row"><div className="pd-search-field"><Icon name="search" /><input className="pd-input" aria-label="搜索用户" placeholder="搜索账号或姓名" value={q} onChange={e => { setQ(e.target.value); setPage(1); }} /></div>
+        {organizationAvailable && <>
+          <select className="pd-select" aria-label="筛选部门" value={departmentFilter} disabled={departments.loading || !!departments.error || !departments.data?.length} onChange={e => { setDepartmentFilter(e.target.value); setTeamFilter(''); setPage(1); }}>
+            <option value="">全部部门</option>{(departments.data ?? []).map(department => <option key={department.id} value={department.id}>{department.name}</option>)}
+          </select>
+          <select className="pd-select" aria-label="筛选团队" value={teamFilter} disabled={!departmentFilter || teams.loading || !!teams.error || !filterTeamOptions.length} onChange={e => { setTeamFilter(e.target.value); setPage(1); }}>
+            <option value="">{departmentFilter ? '全部团队' : '请先选择部门'}</option>{filterTeamOptions.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+          </select>
+        </>}
         <select className="pd-select" aria-label="筛选角色" value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(1); }}><option value="">全部角色</option>{ROLES.map(role => <option key={role}>{role}</option>)}</select>
         <select className="pd-select" aria-label="筛选状态" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setPage(1); }}><option value="">全部状态</option>{USER_STATUS.map(status => <option key={status}>{status}</option>)}</select>
-        <button className="pd-btn" onClick={() => { setQ(''); setRoleFilter(''); setStatusFilter(''); setPage(1); list.reload(); }}>重置筛选</button>
+        <button className="pd-btn" onClick={resetFilters}>重置筛选</button>
       </div>
       {list.loading ? <Skeleton rows={5} /> : list.error ? <div className="pd-inline-error" role="alert"><span>{list.error}</span><button className="pd-btn" onClick={list.reload}>重试</button></div> : <>
         <div className="pd-scroll-x"><table className="pd-table"><thead><tr><th>成员</th><th>组织归属</th><th>角色</th><th>状态</th><th>操作</th></tr></thead><tbody>{rows.map(user => <tr key={user.id}>
