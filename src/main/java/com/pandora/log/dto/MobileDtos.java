@@ -202,7 +202,7 @@ public final class MobileDtos {
             Integer progressPercent,
             String progressNote,
             OffsetDateTime progressUpdatedAt,
-            int openIssueCount) {
+            int openIssueCount, Long handoverId, String handoverFromName) {
     }
 
     public record AssignmentStateDto(

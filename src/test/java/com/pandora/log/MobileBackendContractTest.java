@@ -435,13 +435,16 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(ok(get("/api/audits").param("objectType","TASK").param("action","修改任务"),admin,null)
                 .path("total").asInt()).isEqualTo(1);
 
+        long successor=user("handover_target","EMPLOYEE",departmentId,teamId);
+        String successorToken=login("handover_target",PASSWORD).path("accessToken").asText();
+        long batch=ok(post("/api/users/"+employeeId+"/handover"),admin,
+                Map.of("recipientId",successor)).path("id").asLong();
+        ok(post("/api/employee-handovers/"+batch+"/confirm"),successorToken,Map.of());
         ok(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0));
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers h JOIN task_assignments a "
                 + "ON a.id=h.original_assignment_id WHERE a.task_id=?",Long.class,taskId)).isEqualTo(1L);
-        JsonNode delete=ok(post("/api/tasks/"+taskId+"/change-requests"),founder,Map.of("action","DELETE"));
-        assertThat(delete.path("status").asText()).isEqualTo("PENDING");
-        response(get("/api/tasks/"+taskId),founder,null,404);
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers",Long.class)).isZero();
+        response(post("/api/tasks/"+taskId+"/change-requests"),founder,Map.of("action","DELETE"),409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers",Long.class)).isEqualTo(1L);
     }
 
     @Test void crmScopesTransactionalBenefitsActivitiesAndRevenueMatchMobileContract() throws Exception {
@@ -509,7 +512,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         response(get("/api/hr/employees"),employee,null,403);
     }
 
-    @Test void disablingEmployeeCreatesOneHandoverAndSupervisorCanConfirmOnlyOnce() throws Exception {
+    @Test void administratorStartsOneRecipientHandoverBeforeDisablingEmployee() throws Exception {
         long successor=user("successor","EMPLOYEE",departmentId,teamId);
         String successorToken=login("successor",PASSWORD).path("accessToken").asText();
         long taskId=ok(post("/api/tasks"),leader,
@@ -519,50 +522,49 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 .path("assignmentId").asLong();
         ok(post("/api/tasks/assignments/"+assignment+"/progress-updates"),employee,
                 Map.of("status","IN_PROGRESS","progressPercent",45,"note","已完成资料核对"));
+        long personal=jdbc.queryForObject("INSERT INTO personal_tasks(owner_id,name,details) " +
+                "VALUES (?,'待办','交接说明') RETURNING id",Long.class,employeeId);
+        long daily=jdbc.queryForObject("INSERT INTO daily_items(user_id,item_date,title) " +
+                "VALUES (?,?,'每日事项') RETURNING id",Long.class,employeeId,today);
+        long customer=jdbc.queryForObject("INSERT INTO crm_customers(name,category,business,owner_id) " +
+                "VALUES ('交接客户','COMPANY','业务',?) RETURNING id",Long.class,employeeId);
+        long activity=jdbc.queryForObject("INSERT INTO crm_activities(customer_id,kind,title,status," +
+                "activity_date,owner_id) VALUES (?,'VISIT','待跟进','PENDING',?,?) RETURNING id",
+                Long.class,customer,today,employeeId);
 
-        ok(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0));
-        JsonNode inbox=ok(get("/api/tasks/handovers"),leader,null);
-        assertThat(inbox.path("total").asInt()).isEqualTo(1);
-        JsonNode handover=inbox.path("items").get(0);
-        assertThat(handover.path("originalAssignmentId").asLong()).isEqualTo(assignment);
-        assertThat(handover.path("progressPercent").asInt()).isEqualTo(45);
-        String handoverId=handover.path("id").asText();
-        assertThat(ok(get("/api/tasks/handovers/"+handoverId+"/candidates"),leader,null)
-                .path("items").findValuesAsText("id")).contains(String.valueOf(successor));
-
-        JsonNode beforeStart=response(post("/api/tasks/handovers/"+handoverId+"/confirm"),leader,Map.of(
-                "newAssigneeId",successor,"note","截止时间边界",
-                "deadline",today.plusDays(1)+"T09:00:00"),400);
-        assertThat(beforeStart.path("code").asInt()).isEqualTo(40001);
-        assertThat(beforeStart.path("message").asText()).contains("晚于任务开始时间");
-        JsonNode withSeconds=response(post("/api/tasks/handovers/"+handoverId+"/confirm"),leader,Map.of(
-                "newAssigneeId",successor,"note","秒精度边界",
-                "deadline",today.plusDays(2)+"T18:00:01"),400);
-        assertThat(withSeconds.path("code").asInt()).isEqualTo(40001);
-        assertThat(withSeconds.path("message").asText()).contains("精确到分钟");
-
-        String changedDeadline=today.plusDays(4).toString();
-        JsonNode completed=ok(post("/api/tasks/handovers/"+handoverId+"/confirm"),leader,Map.of(
-                "newAssigneeId",successor,"note","交".repeat(1000),"deadline",changedDeadline));
+        response(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0),409);
+        JsonNode started=ok(post("/api/users/"+employeeId+"/handover"),admin,
+                Map.of("recipientId",successor));
+        String handoverId=started.path("id").asText();
+        response(post("/api/users/"+employeeId+"/handover"),admin,
+                Map.of("recipientId",successor),409);
+        response(post("/api/employee-handovers/"+handoverId+"/confirm"),leader,Map.of(),403);
+        JsonNode completed=ok(post("/api/employee-handovers/"+handoverId+"/confirm"),successorToken,Map.of());
         assertThat(completed.path("status").asText()).isEqualTo("COMPLETED");
-        assertThat(completed.path("newAssignmentId").asLong()).isPositive();
-        response(post("/api/tasks/handovers/"+handoverId+"/confirm"),leader,Map.of(
-                "newAssigneeId",successor,"note","重复交接"),409);
+        response(post("/api/employee-handovers/"+handoverId+"/confirm"),successorToken,Map.of(),409);
+        ok(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0));
         JsonNode received=ok(get("/api/tasks/received"),successorToken,null).path("items").get(0);
         assertThat(received.path("taskId").asLong()).isEqualTo(taskId);
         assertThat(received.path("executionStatus").asText()).isEqualTo("IN_PROGRESS");
         assertThat(received.path("progressPercent").asInt()).isEqualTo(45);
-        assertThat(received.path("deadline").asText()).startsWith(changedDeadline+"T23:59");
-        assertThat(jdbc.queryForObject("SELECT length(note) FROM task_progress_updates WHERE assignment_id=?",
-                Integer.class,completed.path("newAssignmentId").asLong())).isEqualTo(1000);
-        assertThat(ok(get("/api/tasks/handovers"),successorToken,null).path("total").asInt()).isZero();
+        assertThat(received.path("handoverFromName").asText()).isEqualTo("member");
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM personal_tasks WHERE id=?",Long.class,personal))
+                .isEqualTo(successor);
+        assertThat(jdbc.queryForObject("SELECT user_id FROM daily_items WHERE id=?",Long.class,daily))
+                .isEqualTo(successor);
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM crm_customers WHERE id=?",Long.class,customer))
+                .isEqualTo(successor);
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM crm_activities WHERE id=?",Long.class,activity))
+                .isEqualTo(successor);
+        JsonNode items=ok(get("/api/employee-handovers/"+handoverId+"/items"),successorToken,null);
+        assertThat(items.findValuesAsText("itemType")).contains("TASK","PERSONAL_TASK",
+                "DAILY_ITEM","CRM_CUSTOMER","CRM_ACTIVITY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers WHERE original_assignment_id=?",
                 Long.class,assignment)).isEqualTo(1L);
         JsonNode deleteRequest=ok(post("/api/tasks/"+taskId+"/change-requests"),leader,Map.of("action","DELETE"));
-        ok(post("/api/tasks/change-requests/"+deleteRequest.path("id").asLong()+"/approve"),manager,Map.of());
-        response(get("/api/tasks/"+taskId),leader,null,404);
+        response(post("/api/tasks/change-requests/"+deleteRequest.path("id").asLong()+"/approve"),manager,Map.of(),409);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers WHERE original_assignment_id=?",
-                Long.class,assignment)).isZero();
+                Long.class,assignment)).isEqualTo(1L);
     }
 
     private void at(LocalDateTime time) { instant=time.atZone(ZONE).toInstant(); }

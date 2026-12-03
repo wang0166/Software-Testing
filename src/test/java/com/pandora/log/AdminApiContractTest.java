@@ -148,7 +148,14 @@ class AdminApiContractTest extends EmbeddedPostgresSupport {
 
     @Test void disablesImmediatelyAndDoesNotResurrectOldTokensOnReenable() throws Exception {
         long id = ok(post("/api/users"),user("status_target","EMPLOYEE",department,team)).path("data").path("id").asLong();
+        long recipient = ok(post("/api/users"),user("status_recipient","EMPLOYEE",department,team)).path("data").path("id").asLong();
         String old = login("status_target",PASSWORD).path("data").path("accessToken").asText();
+        assertStatus(patch("/api/users/"+id+"/status"),Map.of("status",0),token,409,40909);
+        long handover = ok(post("/api/users/"+id+"/handover"),Map.of("recipientId",recipient))
+                .path("data").path("id").asLong();
+        String recipientToken = login("status_recipient",PASSWORD).path("data").path("accessToken").asText();
+        MvcResult confirmed=request(post("/api/employee-handovers/"+handover+"/confirm"),Map.of(),recipientToken);
+        assertThat(confirmed.getResponse().getStatus()).isEqualTo(200);
         ok(patch("/api/users/"+id+"/status"),Map.of("status",0));
         assertStatus(get("/api/auth/me"),null,old,401,40104);
         assertThat(login("status_target",PASSWORD).path("code").asInt()).isEqualTo(40104);

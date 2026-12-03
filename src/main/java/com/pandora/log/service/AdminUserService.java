@@ -28,10 +28,10 @@ public class AdminUserService {
     private final AdminSupport support;
     private final PasswordService passwords;
     private final PasswordPolicy passwordPolicy;
-    private final TaskHandoverService handovers;
+    private final EmployeeHandoverService handovers;
 
     public AdminUserService(JdbcTemplate jdbc, AdminSupport support, PasswordService passwords,
-            PasswordPolicy passwordPolicy, TaskHandoverService handovers) {
+            PasswordPolicy passwordPolicy, EmployeeHandoverService handovers) {
         this.jdbc = jdbc; this.support = support; this.passwords = passwords;
         this.passwordPolicy = passwordPolicy; this.handovers = handovers;
     }
@@ -110,11 +110,13 @@ public class AdminUserService {
         UserDto old = find(id);
         String status = request.status() == 1 ? "ACTIVE" : "DISABLED";
         protectLastAdmin(old, old.role(), status);
+        if ("DISABLED".equals(status) && !"DISABLED".equals(old.status()) &&
+                !Set.of("ADMIN", "FOUNDER").contains(old.role()) &&
+                (!handovers.hasCompleted(id) || handovers.hasPending(id))) {
+            throw new BusinessException(ErrorCode.DATA_CONFLICT, "请先发起交接并等待接收人确认");
+        }
         jdbc.update("UPDATE users SET status=?, failed_attempts=0, locked_until=NULL, "
                 + "auth_version=auth_version+1, updated_at=now() WHERE id=?", status, id);
-        if ("DISABLED".equals(status) && !"DISABLED".equals(old.status())) {
-            handovers.generateForDisabledUser(id);
-        }
         revokeRefresh(id);
         support.audit(request.status() == 1 ? "启用账号" : "停用账号", "USER", id);
     }

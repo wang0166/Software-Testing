@@ -635,9 +635,12 @@ public class TaskService {
     }
 
     private void deleteTaskWithHandovers(Long taskId) {
-        jdbcTemplate.update("DELETE FROM task_handovers WHERE original_assignment_id IN "
-                + "(SELECT id FROM task_assignments WHERE task_id=?) OR new_assignment_id IN "
-                + "(SELECT id FROM task_assignments WHERE task_id=?)", taskId, taskId);
+        Boolean hasHistory = jdbcTemplate.queryForObject("SELECT EXISTS(SELECT 1 FROM task_handovers h "
+                + "JOIN task_assignments a ON a.id=h.original_assignment_id WHERE a.task_id=?)",
+                Boolean.class, taskId);
+        if (Boolean.TRUE.equals(hasHistory)) {
+            throw new BusinessException(ErrorCode.DATA_CONFLICT, "任务存在交接记录，不能删除历史");
+        }
         jdbcTemplate.update("DELETE FROM tasks WHERE id = ?", taskId);
     }
 
@@ -839,9 +842,12 @@ public class TaskService {
                         + "t.urgency, t.task_type, a.execution_status, a.review_status, s.id AS sender_id, "
                         + "s.real_name AS sender_name, a.updated_at, latest.progress_percent, "
                         + "latest.note AS progress_note, latest.created_at AS progress_updated_at, "
-                        + "CASE WHEN latest.execution_status = 'BLOCKED' THEN 1 ELSE 0 END AS open_issue_count "
+                        + "CASE WHEN latest.execution_status = 'BLOCKED' THEN 1 ELSE 0 END AS open_issue_count, "
+                        + "h.id AS handover_id, old.real_name AS handover_from_name "
                         + "FROM task_assignments a JOIN tasks t ON t.id = a.task_id "
                         + "JOIN users s ON s.id = t.sender_id "
+                        + "LEFT JOIN task_handovers h ON h.new_assignment_id=a.id "
+                        + "LEFT JOIN users old ON old.id=h.original_user_id "
                         + "LEFT JOIN LATERAL (SELECT pu.execution_status, pu.progress_percent, pu.note, pu.created_at "
                         + "FROM task_progress_updates pu WHERE pu.assignment_id = a.id "
                         + "ORDER BY pu.created_at DESC, pu.id DESC LIMIT 1) latest ON true" + where
@@ -862,7 +868,8 @@ public class TaskService {
                         rs.getObject("progress_percent", Integer.class),
                         rs.getString("progress_note"),
                         rs.getObject("progress_updated_at", OffsetDateTime.class),
-                        rs.getInt("open_issue_count")),
+                        rs.getInt("open_issue_count"),
+                        rs.getObject("handover_id", Long.class), rs.getString("handover_from_name")),
                 pageArgs.toArray());
 
         return new PageResult<>(total == null ? 0 : total, pageQuery.page(), pageQuery.size(), items);
