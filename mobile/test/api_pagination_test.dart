@@ -11,7 +11,11 @@ void main() {
     final client = MockClient((request) async {
       final page = int.parse(request.url.queryParameters['page']!);
       final start = (page - 1) * 50;
-      final count = page <= 10 ? 50 : page == 11 ? 1 : 0;
+      final count = page <= 10
+          ? 50
+          : page == 11
+              ? 1
+              : 0;
       final items = List.generate(count, (index) {
         final id = start + index + 1;
         return {
@@ -23,13 +27,17 @@ void main() {
           'status': 'SUBMITTED',
         };
       });
-      return http.Response(jsonEncode({
-        'code': 0,
-        'message': 'ok',
-        'data': {'total': 501, 'page': page, 'size': 50, 'items': items},
-      }), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      return http.Response(
+          jsonEncode({
+            'code': 0,
+            'message': 'ok',
+            'data': {'total': 501, 'page': page, 'size': 50, 'items': items},
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'});
     });
-    final repo = ApiRepository(baseUrl: 'https://example.test/api', client: client);
+    final repo =
+        ApiRepository(baseUrl: 'https://example.test/api', client: client);
 
     final logs = await repo.logs();
 
@@ -38,15 +46,21 @@ void main() {
   });
 
   test('分页成功响应缺少 items 时报告格式异常', () async {
-    final client = MockClient((request) async => http.Response(jsonEncode({
-      'code': 0,
-      'message': 'ok',
-      'data': {'total': 1, 'page': 1, 'size': 50},
-    }), 200, headers: {'content-type': 'application/json; charset=utf-8'}));
-    final repo = ApiRepository(baseUrl: 'https://example.test/api', client: client);
+    final client = MockClient((request) async => http.Response(
+        jsonEncode({
+          'code': 0,
+          'message': 'ok',
+          'data': {'total': 1, 'page': 1, 'size': 50},
+        }),
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'}));
+    final repo =
+        ApiRepository(baseUrl: 'https://example.test/api', client: client);
 
-    await expectLater(repo.logs(), throwsA(isA<AppFailure>()
-      .having((error) => error.message, 'message', contains('分页响应格式异常'))));
+    await expectLater(
+        repo.logs(),
+        throwsA(isA<AppFailure>().having(
+            (error) => error.message, 'message', contains('分页响应格式异常'))));
   });
 
   test('派发审核请求后端提供的待审列表路由', () async {

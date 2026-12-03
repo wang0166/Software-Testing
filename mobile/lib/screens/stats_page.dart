@@ -4,7 +4,6 @@ import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/redesign.dart';
 import '../widgets/ui.dart';
-import '../widgets/business.dart';
 
 class StatsPage extends StatefulWidget {
   final AppState app;
@@ -24,10 +23,8 @@ class _StatsPageState extends State<StatsPage> {
     return _StatsData(values[0] as Overview, values[1] as List<TrendPoint>, values[2] as List<String>);
   }
   @override Widget build(BuildContext context) => RefreshIndicator(onRefresh: () async { setState(_refresh); await _future; }, child: ListView(
-    padding: const EdgeInsets.fromLTRB(22, 19, 22, 110),
+    padding: const EdgeInsets.fromLTRB(22, 10, 22, 110),
     children: [
-      const BusinessHeading(title: '统计看板', subtitle: '组织范围内的日志提交与工作趋势'),
-      const SizedBox(height: 15),
       FutureBuilder<_StatsData>(future: _future, builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) return const Padding(padding: EdgeInsets.all(55), child: Center(child: CircularProgressIndicator()));
         if (snap.hasError) return ErrorPanel(error: snap.error!, onRetry: () => setState(_refresh));

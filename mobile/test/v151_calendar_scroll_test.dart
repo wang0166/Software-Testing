@@ -7,9 +7,14 @@ import 'package:mobile/screens/calendar_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 TaskItem task(int id, String date) => TaskItem(
-  id: id, name: '测试任务$id', details: '任务日历', status: 'IN_PROGRESS',
-  source: 'RECEIVED', startDate: date, deadline: date,
-);
+      id: id,
+      name: '测试任务$id',
+      details: '任务日历',
+      status: 'IN_PROGRESS',
+      source: 'RECEIVED',
+      startDate: date,
+      deadline: date,
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,7 +23,7 @@ void main() {
   test('甘特图仍保留全部重叠任务的数据', () {
     final date = DateTime(2026, 11, 7);
     final spans = buildGanttSpans(
-      [for (var i = 1; i <= 5; i++) task(i, dayString(date))], date, date);
+        [for (var i = 1; i <= 5; i++) task(i, dayString(date))], date, date);
     expect(spans, hasLength(5));
     expect(allocateGanttLanes(spans), hasLength(5));
   });
@@ -30,8 +35,8 @@ void main() {
     await tester.runAsync(() => app.login('demo001', 'demo123456'));
     final selected = chinaNow.add(const Duration(days: 1));
     final key = Key('calendar_more_${dayString(selected)}');
-    await tester.pumpWidget(MaterialApp(home: CalendarPage(
-      app: app, initialMode: 0, initialDate: selected)));
+    await tester.pumpWidget(MaterialApp(
+        home: CalendarPage(app: app, initialMode: 0, initialDate: selected)));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('calendar_day_task_scroll')), findsNothing);
     expect(find.byKey(const Key('calendar_week_task_scroll')), findsNothing);
@@ -49,8 +54,11 @@ void main() {
   testWidgets('日视图展示全部任务但不创建内部小列表', (tester) async {
     final app = AppState();
     await tester.runAsync(() => app.login('demo001', 'demo123456'));
-    await tester.pumpWidget(MaterialApp(home: CalendarPage(
-      app: app, initialMode: 2, initialDate: chinaNow.add(const Duration(days: 1)))));
+    await tester.pumpWidget(MaterialApp(
+        home: CalendarPage(
+            app: app,
+            initialMode: 2,
+            initialDate: chinaNow.add(const Duration(days: 1)))));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('calendar_day_task_scroll')), findsNothing);
     expect(find.textContaining('任务安排'), findsWidgets);

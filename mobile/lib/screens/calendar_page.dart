@@ -8,7 +8,6 @@ import '../core/theme.dart';
 import '../widgets/task_gantt_chart.dart';
 import '../widgets/ui.dart';
 import '../widgets/redesign.dart';
-import '../widgets/business.dart';
 import '../widgets/holiday_calendar_widgets.dart';
 
 /// Month/week/day task calendar and full Gantt view.
@@ -150,8 +149,7 @@ class _CalendarPageState extends State<CalendarPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 112),
               children: [
-                const BusinessHeading(title: '日历视图', subtitle: '只展示任务安排，支持年月日快速选择'),
-                const SizedBox(height: 18),
+                const SizedBox(height: 4),
                 _controls(),
                 const SizedBox(height: 17),
                 if (_mode == 3)

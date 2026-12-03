@@ -33,7 +33,8 @@ void main() {
     await tester.pumpWidget(const PandoraApp());
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('login_username')), 'demo001');
-    await tester.enterText(find.byKey(const Key('login_password')), 'demo123456');
+    await tester.enterText(
+        find.byKey(const Key('login_password')), 'demo123456');
     await tester.ensureVisible(
       find.byKey(const Key('login_button')),
     );

@@ -18,10 +18,39 @@ List<KeywordScore> extractWorkKeywords({
   int limit = 8,
 }) {
   const keywords = [
-    '联调', '测试', '开发', '需求', '进度', '计划', '任务', '日志', '项目',
-    '交付', '客户', '审核', '设计', '风险', '质量', '发布', '协作',
-    '会议', '评审', '验收', '预算', '目标', '文档', '优化', '问题',
-    '培训', '统计', '数据', '成本', '汇报', '运营', '销售', '安全',
+    '联调',
+    '测试',
+    '开发',
+    '需求',
+    '进度',
+    '计划',
+    '任务',
+    '日志',
+    '项目',
+    '交付',
+    '客户',
+    '审核',
+    '设计',
+    '风险',
+    '质量',
+    '发布',
+    '协作',
+    '会议',
+    '评审',
+    '验收',
+    '预算',
+    '目标',
+    '文档',
+    '优化',
+    '问题',
+    '培训',
+    '统计',
+    '数据',
+    '成本',
+    '汇报',
+    '运营',
+    '销售',
+    '安全',
   ];
   final scored = <KeywordScore>[];
   int occurrences(String text, String term) {
@@ -60,10 +89,10 @@ class TaskStatusCounts {
 }
 
 TaskStatusCounts countTaskStatuses(List<TaskItem> tasks) => TaskStatusCounts(
-  tasks.where((t) => t.status == 'NOT_STARTED').length,
-  tasks.where((t) => t.status == 'IN_PROGRESS').length,
-  tasks.where((t) => t.status == 'COMPLETED').length,
-);
+      tasks.where((t) => t.status == 'NOT_STARTED').length,
+      tasks.where((t) => t.status == 'IN_PROGRESS').length,
+      tasks.where((t) => t.status == 'COMPLETED').length,
+    );
 
 int urgentTaskCount(List<TaskItem> tasks) =>
     tasks.where((task) => task.urgency == 'URGENT').length;

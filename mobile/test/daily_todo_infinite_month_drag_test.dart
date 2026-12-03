@@ -19,17 +19,19 @@ void main() {
     await const DailyTodoStorage(133).write([
       DailyTodo(id: 'travel-three-months', date: from, title: '跨月搬家事项'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 830, child: DailyTodosCalendar(userId: 133)),
     )));
     await tester.pumpAndSettle();
 
     // Start from the item chip INSIDE the calendar (not the stable day list):
     // this catches regressions where paging disposes the dragged widget.
-    final dragSource = find.byKey(
-        const Key('daily_todo_drag_calendar_travel-three-months'));
+    final dragSource =
+        find.byKey(const Key('daily_todo_drag_calendar_travel-three-months'));
     expect(dragSource, findsOneWidget);
-    final gridRect = tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
+    final gridRect =
+        tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
     final gesture = await tester.startGesture(tester.getCenter(dragSource));
     await tester.pump(const Duration(milliseconds: 700)); // Start long press.
     await gesture.moveTo(Offset(gridRect.right - 5, gridRect.center.dy));
@@ -41,15 +43,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 660));
       final expected = DateTime(now.year, now.month + step, 1);
       expect(find.text(monthTitle(expected)), findsOneWidget);
-      expect(find.byKey(
-          const Key('daily_todo_drag_calendar_travel-three-months'),
-          skipOffstage: false), findsWidgets);
+      expect(
+          find.byKey(const Key('daily_todo_drag_calendar_travel-three-months'),
+              skipOffstage: false),
+          findsWidgets);
     }
 
     final destination = DateTime(now.year, now.month + 3, 15);
     final destinationDate = dayString(destination);
-    await gesture.moveTo(tester.getCenter(
-        find.byKey(Key('daily_todo_cell_$destinationDate'))));
+    await gesture.moveTo(
+        tester.getCenter(find.byKey(Key('daily_todo_cell_$destinationDate'))));
     await tester.pump(const Duration(milliseconds: 100));
     await gesture.up();
     await tester.pumpAndSettle();
@@ -64,17 +67,20 @@ void main() {
     await tester.binding.setSurfaceSize(const Size(430, 920));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final now = DateUtils.dateOnly(chinaNow);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 780, child: DailyTodosCalendar(userId: 134)),
     )));
     await tester.pumpAndSettle();
     final swipe = find.byKey(const Key('daily_todo_month_swipe'));
     await tester.fling(swipe, const Offset(-190, 0), 650);
     await tester.pumpAndSettle();
-    expect(find.text(monthTitle(DateTime(now.year, now.month + 1))), findsOneWidget);
+    expect(find.text(monthTitle(DateTime(now.year, now.month + 1))),
+        findsOneWidget);
     await tester.fling(swipe, const Offset(190, 0), 650);
     await tester.pumpAndSettle();
-    expect(find.text(monthTitle(DateTime(now.year, now.month))), findsOneWidget);
+    expect(
+        find.text(monthTitle(DateTime(now.year, now.month))), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -87,17 +93,20 @@ void main() {
     await storage.write([
       DailyTodo(id: 'reverse', date: originalDate, title: '双向拖动事项'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 830, child: DailyTodosCalendar(userId: 135)),
     )));
     await tester.pumpAndSettle();
-    final grid = tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
+    final grid =
+        tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
     final source = find.byKey(const Key('daily_todo_drag_calendar_reverse'));
     final gesture = await tester.startGesture(tester.getCenter(source));
     await tester.pump(const Duration(milliseconds: 700));
     await gesture.moveTo(Offset(grid.right - 5, grid.center.dy));
     await tester.pump(const Duration(milliseconds: 660));
-    expect(find.text(monthTitle(DateTime(now.year, now.month + 1))), findsOneWidget);
+    expect(find.text(monthTitle(DateTime(now.year, now.month + 1))),
+        findsOneWidget);
 
     // Reverse directly, without lifting the finger or returning to the source.
     await gesture.moveTo(Offset(grid.left + 5, grid.center.dy));
@@ -111,8 +120,8 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(find.text(monthTitle(previous)), findsOneWidget);
     final destination = dayString(DateTime(previous.year, previous.month, 15));
-    await gesture.moveTo(tester.getCenter(
-        find.byKey(Key('daily_todo_cell_$destination'))));
+    await gesture.moveTo(
+        tester.getCenter(find.byKey(Key('daily_todo_cell_$destination'))));
     await tester.pump(const Duration(milliseconds: 100));
     await gesture.up();
     await tester.pumpAndSettle();
@@ -123,7 +132,8 @@ void main() {
   });
 
   for (final direction in [-1, 1]) {
-    testWidgets('松开${direction < 0 ? '左' : '右'}侧翻月箭头后停止且不误移动事项', (tester) async {
+    testWidgets('松开${direction < 0 ? '左' : '右'}侧翻月箭头后停止且不误移动事项',
+        (tester) async {
       await tester.binding.setSurfaceSize(const Size(430, 1000));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final now = DateUtils.dateOnly(chinaNow);
@@ -132,14 +142,16 @@ void main() {
       await storage.write([
         DailyTodo(id: 'release', date: originalDate, title: '松手停止事项'),
       ]);
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      await tester.pumpWidget(const MaterialApp(
+          home: Scaffold(
         body: SizedBox(height: 830, child: DailyTodosCalendar(userId: 136)),
       )));
       await tester.pumpAndSettle();
       // Start in the day list, exercising the other LongPressDraggable.
       final source = find.byKey(const Key('daily_todo_drag_day_release'));
       final arrow = find.byKey(Key(direction < 0
-          ? 'daily_todo_drag_prev_month' : 'daily_todo_drag_next_month'));
+          ? 'daily_todo_drag_prev_month'
+          : 'daily_todo_drag_next_month'));
       final gesture = await tester.startGesture(tester.getCenter(source));
       await tester.pump(const Duration(milliseconds: 700));
       await gesture.moveTo(tester.getCenter(arrow));
@@ -164,11 +176,13 @@ void main() {
     await storage.write([
       DailyTodo(id: 'cancel', date: originalDate, title: '取消拖动事项'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 830, child: DailyTodosCalendar(userId: 137)),
     )));
     await tester.pumpAndSettle();
-    final grid = tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
+    final grid =
+        tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
     final source = find.byKey(const Key('daily_todo_drag_calendar_cancel'));
     final gesture = await tester.startGesture(tester.getCenter(source));
     await tester.pump(const Duration(milliseconds: 700));
@@ -193,12 +207,15 @@ void main() {
     await storage.write([
       DailyTodo(id: 'grid-release', date: originalDate, title: '边缘松手事项'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 830, child: DailyTodosCalendar(userId: 138)),
     )));
     await tester.pumpAndSettle();
-    final grid = tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
-    final source = find.byKey(const Key('daily_todo_drag_calendar_grid-release'));
+    final grid =
+        tester.getRect(find.byKey(const Key('daily_todo_month_swipe')));
+    final source =
+        find.byKey(const Key('daily_todo_drag_calendar_grid-release'));
     final gesture = await tester.startGesture(tester.getCenter(source));
     await tester.pump(const Duration(milliseconds: 700));
     await gesture.moveTo(Offset(grid.right - 5, grid.center.dy));

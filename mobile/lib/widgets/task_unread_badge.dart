@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// 收到但尚未查看的任务：蓝色角标，和下属异常的红色角标区分。
+/// 收到但尚未查看的任务：仅任务清单使用蓝色未读角标。
 class TaskUnreadBadge extends StatelessWidget {
   final int count;
   final Key? badgeKey;

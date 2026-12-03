@@ -8,12 +8,10 @@ import 'subordinate_detail_page.dart';
 import 'subordinate_task_detail_page.dart';
 import 'task_handover_page.dart';
 
-/// All manager-visible subordinates; each issue badge shows unresolved problems,
-/// rather than all historical reports or all overdue tasks.
+/// All manager-visible subordinates and their current execution status.
 class SubordinatesPage extends StatefulWidget {
   final AppState app;
-  final VoidCallback? onIssueChanged;
-  const SubordinatesPage({super.key,required this.app,this.onIssueChanged});
+  const SubordinatesPage({super.key,required this.app});
   @override State<SubordinatesPage> createState()=>_SubordinatesPageState();
 }
 
@@ -43,7 +41,6 @@ class _SubordinatesPageState extends State<SubordinatesPage> {
     setState(_load);
     try {
       await _future;
-      widget.onIssueChanged?.call();
     } catch (_) {/* Rendered in FutureBuilder */}
   }
   Future<void> _openMember(SubordinateTaskSummary member) async {
@@ -67,16 +64,6 @@ class _SubordinatesPageState extends State<SubordinatesPage> {
       _ => false,
     };
   }
-  Widget _badge(int count){
-    return Container(
-      key:const Key('subordinate_issue_badge'),
-      constraints:const BoxConstraints(minHeight:23,minWidth:23),
-      padding:const EdgeInsets.symmetric(horizontal:6,vertical:3),
-      decoration:BoxDecoration(color:const Color(0xFFD63D39),borderRadius:BorderRadius.circular(13)),
-      child:Text('$count',textAlign:TextAlign.center,
-        style:const TextStyle(color:Colors.white,fontSize:12,fontWeight:FontWeight.w900)),
-    );
-  }
   @override Widget build(BuildContext context) =>
     FutureBuilder<List<SubordinateTaskSummary>>(
       future: _future, builder: (context, snap) {
@@ -97,9 +84,7 @@ class _SubordinatesPageState extends State<SubordinatesPage> {
         return RefreshIndicator(onRefresh: _refresh,
           child: ListView(physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 110), children: [
-        const BusinessHeading(title:'下属工作动态',
-          subtitle:'点开人员查看完整任务，红色数字表示待解决问题'),
-        const SizedBox(height:15),
+        const SizedBox(height: 4),
         if(snap.connectionState!=ConnectionState.done)
           const Center(child:Padding(padding:EdgeInsets.all(25),child:CircularProgressIndicator()))
         else if(snap.hasError)
@@ -141,7 +126,6 @@ class _SubordinatesPageState extends State<SubordinatesPage> {
             opacity:member.isActive ? 1.0 : 0.72,
             child:BusinessPanel(
             title:member.name,kicker:member.departmentName,
-            trailing:member.visibleIssueCount>0?_badge(member.visibleIssueCount):null,
             child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
               Padding(padding:const EdgeInsets.only(top:11),child:Row(children:[
                 Semantics(button:true,label:'查看${member.name}的个人信息',
@@ -172,7 +156,7 @@ class _SubordinatesPageState extends State<SubordinatesPage> {
                   Text('进行中 ${member.inProgress}',style:const TextStyle(color:Palette.primary,fontSize:11)),
                   Text('已完成 ${member.completed}',style:const TextStyle(color:Palette.muted,fontSize:11)),
                   Text('受阻 ${member.tasks.where((t)=>t.status=='BLOCKED' && t.handoverStatus!='COMPLETED').length}',
-                    style:const TextStyle(color:Palette.coral,fontSize:11)),
+                    style:const TextStyle(color:Palette.muted,fontSize:11)),
                   Text('逾期 ${member.tasks.where((t)=>t.isOverdue).length}',
                     style:const TextStyle(color:Palette.coral,fontSize:11)),
                 ])),
@@ -189,26 +173,41 @@ class _SubordinatesPageState extends State<SubordinatesPage> {
                       style: TextStyle(fontSize: 11, color: Palette.muted));
                   }
                   if (handovers.hasError) {
-                    return const Text('交接状态暂不可用，请进入任务清单核对',
+                    return const Text('交接状态暂不可用，请刷新后重试',
                       style: TextStyle(fontSize: 11, color: Palette.coral));
                   }
                   final memberRows = (handovers.data ?? [])
                       .where((h) => h.originalUserId == member.userId).toList();
+                  if (memberRows.isEmpty) {
+                    return const Padding(padding: EdgeInsets.symmetric(vertical: 5),
+                      child: Text('账号已停用 · 没有需要交接的未完成工作',
+                        style: TextStyle(fontSize: 11, color: Palette.muted)));
+                  }
                   final count = memberRows.where((h) => h.pending).length;
-                  return Row(children: [
-                    Expanded(child: Text('待交接 $count 项 · 已交接 ${memberRows.length - count} 项',
-                      key: Key('subordinate_handover_${member.userId}'),
-                      style: const TextStyle(fontSize: 12, color: Palette.muted,
-                        fontWeight: FontWeight.w800))),
-                    TextButton.icon(
-                      onPressed: () async {
-                        await Navigator.push<void>(context,
-                          MaterialPageRoute(builder: (_) => TaskHandoverInboxPage(
-                            app: widget.app, formerUserId: member.userId)));
-                        if (mounted) await _refresh();
-                      }, icon: const Icon(Icons.swap_horiz, size: 17),
-                      label: const Text('查看交接')),
-                  ]);
+                  final completed = memberRows.length - count;
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(count > 0
+                        ? '账号已停用 · 请指定一名接手人，统一承接剩余工作'
+                        : '账号已停用 · 历史工作交接记录已保留',
+                        style: const TextStyle(fontSize: 11, color: Palette.muted)),
+                      const SizedBox(height: 5),
+                      Row(children: [
+                        Expanded(child: Text('待交接 $count 项 · 已交接 $completed 项',
+                          key: Key('subordinate_handover_${member.userId}'),
+                          style: const TextStyle(fontSize: 12, color: Palette.deep,
+                            fontWeight: FontWeight.w800))),
+                        TextButton.icon(
+                          onPressed: () async {
+                            await Navigator.push<void>(context,
+                              MaterialPageRoute(builder: (_) => TaskHandoverInboxPage(
+                                app: widget.app, formerUserId: member.userId,
+                                historyOnly: count == 0)));
+                            if (mounted) await _refresh();
+                          }, icon: const Icon(Icons.swap_horiz, size: 17),
+                          label: Text(count > 0 ? '统一安排接手人' : '查看交接记录')),
+                      ]),
+                    ]);
                 }),
               for(var i=0;i<member.tasks.take(3).length;i++) ...[
                 const Divider(height:1,color:Palette.divider),

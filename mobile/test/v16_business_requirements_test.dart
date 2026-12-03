@@ -37,7 +37,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('task_ledger_horizontal')), findsOneWidget);
     expect(find.byKey(const Key('task_ledger_vertical')), findsOneWidget);
-    expect(find.text('任务执行台账'), findsOneWidget);
+    expect(find.textContaining('共 '), findsOneWidget);
   });
 
   testWidgets('甲方新版首页仅有事件纪、任务看板和每日事项', (tester) async {

@@ -86,37 +86,19 @@ class _HomePageState extends State<HomePage> {
       return Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 9),
         child: ListView(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              const Expanded(child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(children: [
-                    Text('首页', style: TextStyle(color: Palette.deep,
-                      fontSize: 22, fontWeight: FontWeight.w900)),
-                    SizedBox(width: 7),
-                    Icon(Icons.auto_awesome_rounded,
-                      color: Color(0xFFD789A9), size: 20),
-                  ]),
-                  Text('企业事件 · 我的接收任务 · 个人每日事项',
-                    maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Palette.muted, fontSize: 10)),
-                ],
-              )),
-              TextButton.icon(
-                key: const Key('home_refresh'),
-                icon: const Icon(Icons.refresh_rounded, size: 16),
-                onPressed: loading ? null : () => setState(_refresh),
-                style: TextButton.styleFrom(
-                  minimumSize: Size.zero, padding: const EdgeInsets.symmetric(horizontal: 5),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                label: const Text('刷新', style: TextStyle(fontSize: 12)),
-              ),
-            ]),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const Key('home_refresh'),
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              onPressed: loading ? null : () => setState(_refresh),
+              style: TextButton.styleFrom(
+                minimumSize: Size.zero, padding: const EdgeInsets.symmetric(horizontal: 5),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+              label: const Text('刷新', style: TextStyle(fontSize: 12)),
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 7),
           SizedBox(height: 240, child: Row(children: [
             Expanded(child: _HomeTile(
               key: const Key('event_history_panel'),

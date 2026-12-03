@@ -13,9 +13,19 @@ abstract class CrmGateway {
     int page = 1, int size = 20});
   Future<CrmCustomer> createCustomer(UserProfile user, {
     required String name, required String category, required String business,
-    required String tier, String remark = ''});
+    required String tier, String remark = '', String memberExpiresAt = '',
+    String linkedMallMemberId = '', String linkedTicketCardId = ''});
+  Future<CrmCustomer> updateCustomer(UserProfile user, String customerId, {
+    required String name, required String category, required String business,
+    required String tier, required String memberExpiresAt,
+    required String linkedMallMemberId, required String linkedTicketCardId,
+    required String remark});
   Future<List<CrmBenefit>> benefits(UserProfile user, String customerId);
-  Future<CrmBenefit> consumeBenefit(UserProfile user, String benefitId);
+  Future<CrmBenefit> consumeBenefit(UserProfile user, String benefitId, {
+    String activityTitle = '', String note = ''});
+  Future<List<CrmBenefitRedemption>> benefitRedemptions(UserProfile user, String customerId);
+  Future<List<CrmMallOrder>> mallOrders(UserProfile user, String customerId);
+  Future<CrmTicketPass?> ticketPass(UserProfile user, String customerId);
   Future<List<CrmActivity>> customerActivities(UserProfile user, String customerId);
   Future<CrmActivity> addActivity(UserProfile user, {
     required String customerId, required String kind, required String title,
@@ -26,6 +36,9 @@ abstract class CrmGateway {
   Future<EmployeeArchive> createEmployee(UserProfile user, {
     required String name, required String department, required String duty,
     required String contractEnd});
+  Future<List<CrmContractDocument>> contractDocuments(UserProfile user, int employeeId);
+  Future<CrmContractDocument> uploadContractDocument(UserProfile user, int employeeId, {
+    required String filePath, required String fileName});
   Future<List<CrmActivity>> employeeActivities(UserProfile user, int employeeId);
 }
 
@@ -95,6 +108,47 @@ class DemoCrmGateway implements CrmGateway {
       title: '企业创新主题沙龙', status: 'IN_PROGRESS', date: '2026-12-04',
       ownerName: '唐予宁', note: '场地与讲师待确认', participantIds: [2, 21]),
   ];
+
+  late final List<CrmMallOrder> _mallOrders = [
+    const CrmMallOrder(id: 'O-1001', customerId: 'C-001', orderNo: 'PD-20261110-001',
+      itemSummary: '会员礼盒 × 1', createdAt: '2026-11-10 14:20',
+      status: 'COMPLETED', amountFen: 128000),
+    const CrmMallOrder(id: 'O-1002', customerId: 'C-001', orderNo: 'PD-20261021-008',
+      itemSummary: '品牌周边套装 × 2', createdAt: '2026-10-21 10:15',
+      status: 'COMPLETED', amountFen: 56800),
+    const CrmMallOrder(id: 'O-1003', customerId: 'C-001', orderNo: 'PD-20260908-013',
+      itemSummary: '活动限定商品 × 1', createdAt: '2026-09-08 18:02',
+      status: 'REFUNDED', amountFen: 39900),
+  ];
+  late final List<CrmTicketPass> _ticketPasses = [
+    CrmTicketPass(id: 'PASS-202', cardNo: 'TICKET-DEMO-202',
+      tier: '演出年卡', status: 'ACTIVE', validFrom: '2026-07-01',
+      validUntil: '2027-06-30', usedCount: 3, totalCount: 8,
+      usages: const [
+        CrmTicketUsage(id: 'TU-01', eventTitle: '夏日音乐现场',
+          usedAt: '2026-08-16', venue: '星河剧场', status: 'USED'),
+        CrmTicketUsage(id: 'TU-02', eventTitle: '秋季音乐会',
+          usedAt: '2026-09-06', venue: '城市音乐厅', status: 'USED'),
+        CrmTicketUsage(id: 'TU-03', eventTitle: '会员专场演出',
+          usedAt: '2026-10-18', venue: '星河剧场', status: 'USED'),
+      ]),
+  ];
+  late final List<CrmBenefitRedemption> _redemptions = [
+    const CrmBenefitRedemption(id: 'BR-01', benefitId: 'B-01',
+      benefitTitle: '演出优先预约', redeemedAt: '2026-10-18 15:30',
+      operatorName: '周知夏', activityTitle: '秋季音乐会观演服务', note: '已完成预约'),
+    const CrmBenefitRedemption(id: 'BR-02', benefitId: 'B-03',
+      benefitTitle: '年卡观演次数', redeemedAt: '2026-09-06 18:00',
+      operatorName: '林小满', activityTitle: '秋季音乐会', note: '现场核销'),
+  ];
+  late final Map<int, List<CrmContractDocument>> _contractDocs = {
+    12: [CrmContractDocument(id: 'DOC-12-01', employeeId: '12',
+      fileName: '林小满_劳动合同_演示件.pdf', fileType: 'PDF',
+      uploadedAt: '2026-01-15', status: 'ARCHIVED')],
+    8: [CrmContractDocument(id: 'DOC-8-01', employeeId: '8',
+      fileName: '周知夏_劳动合同_演示件.pdf', fileType: 'PDF',
+      uploadedAt: '2026-02-01', status: 'ARCHIVED')],
+  };
 
   late final List<EmployeeArchive> _employees = [
     EmployeeArchive(id: 12, departmentId: 3, name: '林小满', department: '运营部',
@@ -180,25 +234,49 @@ class DemoCrmGateway implements CrmGateway {
   @override
   Future<CrmCustomer> createCustomer(UserProfile user, {
     required String name, required String category, required String business,
-    required String tier, String remark = ''}) async {
+    required String tier, String remark = '', String memberExpiresAt = '',
+    String linkedMallMemberId = '', String linkedTicketCardId = ''}) async {
     if (!_access(user).editCustomers) { throw const AppFailure('没有新增客户的权限'); }
     if (name.trim().length < 2 || name.trim().length > 60) {
       throw const AppFailure('客户名称请填写 2–60 个字符');
     }
     final id = 'C-${(100 + _customers.length + 1)}';
     final item = CrmCustomer(id: id, name: name.trim(), category: category,
-      business: business, memberTier: tier, memberExpiresAt: '',
+      business: business, memberTier: tier, memberExpiresAt: memberExpiresAt,
       maskedContact: '未录入', ownerName: user.name, remark: remark.trim(),
+      linkedMallMemberId: linkedMallMemberId.trim(),
+      linkedTicketCardId: linkedTicketCardId.trim(),
       ownerId: user.id, departmentId: user.departmentId ?? 0,
       teamId: user.teamId ?? 0);
     _customers.add(item);
     return item;
   }
+  @override Future<CrmCustomer> updateCustomer(UserProfile user, String customerId, {
+    required String name, required String category, required String business,
+    required String tier, required String memberExpiresAt,
+    required String linkedMallMemberId, required String linkedTicketCardId,
+    required String remark}) async {
+    if (!_access(user).editCustomers) { throw const AppFailure('没有编辑客户的权限'); }
+    final current = _authorizedCustomer(user, customerId);
+    if (name.trim().length < 2 || name.trim().length > 60 ||
+        (memberExpiresAt.isNotEmpty && DateTime.tryParse(memberExpiresAt) == null)) {
+      throw const AppFailure('客户名称或会员到期日期不正确');
+    }
+    final index = _customers.indexWhere((item) => item.id == customerId);
+    if (index < 0) { throw const AppFailure('客户不存在'); }
+    final updated = current.copyWith(name: name.trim(), category: category,
+      business: business, memberTier: tier, memberExpiresAt: memberExpiresAt,
+      linkedMallMemberId: linkedMallMemberId.trim(),
+      linkedTicketCardId: linkedTicketCardId.trim(), remark: remark.trim());
+    _customers[index] = updated;
+    return updated;
+  }
   @override Future<List<CrmBenefit>> benefits(UserProfile user, String customerId) async {
     _authorizedCustomer(user, customerId);
     return _benefits.where((e) => e.customerId == customerId).toList();
   }
-  @override Future<CrmBenefit> consumeBenefit(UserProfile user, String benefitId) async {
+  @override Future<CrmBenefit> consumeBenefit(UserProfile user, String benefitId, {
+    String activityTitle = '', String note = ''}) async {
     if (!_access(user).editCustomers) { throw const AppFailure('没有登记权益核销的权限'); }
     final idx = _benefits.indexWhere((b) => b.id == benefitId);
     if (idx < 0) { throw const AppFailure('权益不存在'); }
@@ -207,14 +285,36 @@ class DemoCrmGateway implements CrmGateway {
     if (benefit.remaining <= 0) { throw const AppFailure('权益已用完，不能重复核销'); }
     final updated = benefit.useOne();
     _benefits[idx] = updated;
+    _redemptions.insert(0, CrmBenefitRedemption(
+      id: 'BR-${100 + _redemptions.length + 1}', benefitId: benefit.id,
+      benefitTitle: benefit.title, redeemedAt: DateTime.now().toIso8601String(),
+      operatorName: user.name,
+      activityTitle: activityTitle.trim().isEmpty ? '会员权益核销' : activityTitle.trim(),
+      note: note.trim()));
     // Annual-pass counters and entitlement consumption must stay consistent.
     if (benefit.title.contains('年卡')) {
       final cIndex = _customers.indexWhere((c) => c.id == benefit.customerId);
       if (cIndex >= 0) {
-        final c = _customers[cIndex];
+        final customer = _customers[cIndex];
         _customers[cIndex] = CrmCustomer.fromJson({
-          ...c.toJson(), 'annualCardUsed': c.annualCardUsed + 1,
+          ...customer.toJson(), 'annualCardUsed': customer.annualCardUsed + 1,
         });
+        final passIndex = _ticketPasses.indexWhere(
+          (pass) => pass.cardNo == customer.linkedTicketCardId);
+        if (passIndex >= 0) {
+          final pass = _ticketPasses[passIndex];
+          final now = DateTime.now();
+          final usage = CrmTicketUsage(
+            id: 'TU-${now.microsecondsSinceEpoch}',
+            eventTitle: activityTitle.trim().isEmpty ? '会员年卡权益核销' : activityTitle.trim(),
+            usedAt: '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}',
+            venue: '', status: 'USED');
+          _ticketPasses[passIndex] = CrmTicketPass(
+            id: pass.id, cardNo: pass.cardNo, tier: pass.tier,
+            status: pass.status, validFrom: pass.validFrom,
+            validUntil: pass.validUntil, usedCount: pass.usedCount + 1,
+            totalCount: pass.totalCount, usages: [usage, ...pass.usages]);
+        }
       }
     }
     return updated;
@@ -230,6 +330,27 @@ class DemoCrmGateway implements CrmGateway {
       return '员工#$id';
     }).toList(),
   );
+  @override Future<List<CrmBenefitRedemption>> benefitRedemptions(UserProfile user, String customerId) async {
+    _authorizedCustomer(user, customerId);
+    return _redemptions.where((item) =>
+      _benefits.any((benefit) => benefit.id == item.benefitId && benefit.customerId == customerId)).toList()
+      ..sort((a, b) => b.redeemedAt.compareTo(a.redeemedAt));
+  }
+  @override Future<List<CrmMallOrder>> mallOrders(UserProfile user, String customerId) async {
+    if (!_access(user).mallOrders) { throw const AppFailure('当前账号没有商城订单查看权限'); }
+    final customer = _authorizedCustomer(user, customerId);
+    if (customer.linkedMallMemberId.isEmpty) { return const []; }
+    return _mallOrders.where((order) => order.customerId == customerId).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+  @override Future<CrmTicketPass?> ticketPass(UserProfile user, String customerId) async {
+    final customer = _authorizedCustomer(user, customerId);
+    if (customer.linkedTicketCardId.isEmpty) { return null; }
+    for (final pass in _ticketPasses) {
+      if (pass.cardNo == customer.linkedTicketCardId) { return pass; }
+    }
+    return null;
+  }
   @override Future<List<CrmActivity>> customerActivities(UserProfile user, String customerId) async {
     _authorizedCustomer(user, customerId);
     return _activities.where((e) => e.customerId == customerId)
@@ -257,7 +378,9 @@ class DemoCrmGateway implements CrmGateway {
     final access = _access(user);
     if (!access.employees) { return false; }
     if (user.role == 'FOUNDER' || user.role == 'HR_ADMIN' ||
-        user.permissions.contains('HR_ALL_READ')) return true;
+        user.permissions.contains('HR_ALL_READ')) {
+      return true;
+    }
     return e.departmentId == user.departmentId;
   }
   @override Future<CrmPage<EmployeeArchive>> employees(UserProfile user, {
@@ -289,6 +412,30 @@ class DemoCrmGateway implements CrmGateway {
       contractArchiveStatus: 'MISSING');
     _employees.add(record);
     return record;
+  }
+  @override Future<List<CrmContractDocument>> contractDocuments(UserProfile user, int employeeId) async {
+    if (!_access(user).contracts) { throw const AppFailure('没有查看劳动合同材料的权限'); }
+    final exists = _employees.any((employee) => employee.id == employeeId && _employeeVisible(user, employee));
+    if (!exists) { throw const AppFailure('无权查看该员工的合同材料'); }
+    return List<CrmContractDocument>.unmodifiable(_contractDocs[employeeId] ?? const []);
+  }
+  @override Future<CrmContractDocument> uploadContractDocument(UserProfile user, int employeeId, {
+    required String filePath, required String fileName}) async {
+    if (!_access(user).editEmployees || !_access(user).contracts) {
+      throw const AppFailure('没有上传劳动合同材料的权限');
+    }
+    final index = _employees.indexWhere((employee) => employee.id == employeeId && _employeeVisible(user, employee));
+    if (index < 0) { throw const AppFailure('无权修改该员工档案'); }
+    final extension = fileName.split('.').last.toUpperCase();
+    if (!const {'PDF', 'DOC', 'DOCX', 'JPG', 'JPEG', 'PNG'}.contains(extension)) {
+      throw const AppFailure('仅支持 PDF、Word 或图片格式的合同文件');
+    }
+    final document = CrmContractDocument(id: 'DOC-$employeeId-${DateTime.now().microsecondsSinceEpoch}',
+      employeeId: '$employeeId', fileName: fileName, fileType: extension,
+      uploadedAt: DateTime.now().toIso8601String(), status: 'ARCHIVED');
+    _contractDocs.putIfAbsent(employeeId, () => <CrmContractDocument>[]).insert(0, document);
+    _employees[index] = _employees[index].copyWith(contractArchiveStatus: 'ARCHIVED');
+    return document;
   }
   @override Future<List<CrmActivity>> employeeActivities(UserProfile user, int employeeId) async {
     final exists = _employees.any((e) => e.id == employeeId && _employeeVisible(user, e));
@@ -326,6 +473,10 @@ class ApiCrmGateway implements CrmGateway {
           response = await client.post(uri, headers: headers,
             body: jsonEncode(data)).timeout(const Duration(seconds: 15));
           break;
+        case 'PUT':
+          response = await client.put(uri, headers: headers,
+            body: jsonEncode(data)).timeout(const Duration(seconds: 15));
+          break;
         default:
           response = await client.get(uri, headers: headers)
             .timeout(const Duration(seconds: 15));
@@ -343,6 +494,29 @@ class ApiCrmGateway implements CrmGateway {
       on TimeoutException { throw const AppFailure('CRM 请求超时，请检查网络'); }
       on FormatException { throw const AppFailure('CRM 接口响应格式不正确'); }
       on http.ClientException { throw const AppFailure('无法连接 CRM 服务'); }
+  }
+  Future<dynamic> _uploadFile(String path, String filePath, String fileName) async {
+    final token = await store.read(key: 'pandora_access_token');
+    if (token == null || token.isEmpty) { throw const AppFailure('登录已失效，请重新登录'); }
+    final uri = Uri.parse('${baseUrl.replaceFirst(RegExp(r'/$'), '')}$path');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers['Authorization'] = 'Bearer $token'
+      ..files.add(await http.MultipartFile.fromPath('file', filePath, filename: fileName));
+    try {
+      final streamed = await client.send(request).timeout(const Duration(seconds: 30));
+      final response = await http.Response.fromStream(streamed);
+      if (response.statusCode == 401) { throw const AppFailure('登录已失效，请重新登录'); }
+      if (response.statusCode == 403) { throw const AppFailure('服务器拒绝上传：没有合同归档权限'); }
+      if (response.statusCode == 404) { throw const AppFailure('合同归档接口尚未部署，请联系后端联调'); }
+      final envelope = mapOf(jsonDecode(utf8.decode(response.bodyBytes)));
+      if (response.statusCode < 200 || response.statusCode >= 300 || intOf(envelope['code'], -1) != 0) {
+        throw AppFailure(textOf(envelope['message'], '合同上传失败（HTTP ${response.statusCode}）'));
+      }
+      return envelope['data'];
+    } on AppFailure { rethrow; }
+      on TimeoutException { throw const AppFailure('合同上传超时，请检查网络'); }
+      on FormatException { throw const AppFailure('合同上传响应格式不正确'); }
+      on http.ClientException { throw const AppFailure('无法连接合同归档服务'); }
   }
   @override Future<CrmRevenueSummary> revenueSummary(UserProfile user) async {
     final now = DateTime.now();
@@ -376,11 +550,27 @@ class ApiCrmGateway implements CrmGateway {
   }
   @override Future<CrmCustomer> createCustomer(UserProfile user, {
     required String name, required String category, required String business,
-    required String tier, String remark = ''}) async {
+    required String tier, String remark = '', String memberExpiresAt = '',
+    String linkedMallMemberId = '', String linkedTicketCardId = ''}) async {
     final result = await _request('POST', '/crm/customers', data: {
       'name': name, 'category': category, 'business': business,
-      'memberTier': tier, 'remark': remark});
+      'memberTier': tier, 'memberExpiresAt': memberExpiresAt.isEmpty ? null : memberExpiresAt,
+      'linkedMallMemberId': linkedMallMemberId,
+      'linkedTicketCardId': linkedTicketCardId, 'remark': remark});
     if (mapOf(result)['id'] == null) { throw const AppFailure('服务器未返回已创建的客户，不确认保存成功'); }
+    return CrmCustomer.fromJson(result);
+  }
+  @override Future<CrmCustomer> updateCustomer(UserProfile user, String customerId, {
+    required String name, required String category, required String business,
+    required String tier, required String memberExpiresAt,
+    required String linkedMallMemberId, required String linkedTicketCardId,
+    required String remark}) async {
+    final result = await _request('PUT', '/crm/customers/${Uri.encodeComponent(customerId)}', data: {
+      'name': name, 'category': category, 'business': business,
+      'memberTier': tier, 'memberExpiresAt': memberExpiresAt.isEmpty ? null : memberExpiresAt,
+      'linkedMallMemberId': linkedMallMemberId,
+      'linkedTicketCardId': linkedTicketCardId, 'remark': remark});
+    if (mapOf(result)['id'] == null) { throw const AppFailure('服务器未返回更新后的客户档案'); }
     return CrmCustomer.fromJson(result);
   }
   @override Future<List<CrmBenefit>> benefits(UserProfile user, String customerId) async {
@@ -389,13 +579,34 @@ class ApiCrmGateway implements CrmGateway {
     return (result is List ? result : listOf(mapOf(result)['items']))
       .map(CrmBenefit.fromJson).toList();
   }
-  @override Future<CrmBenefit> consumeBenefit(UserProfile user, String benefitId) async {
-    final result = await _request('POST', '/crm/benefits/${Uri.encodeComponent(benefitId)}/redeem', data: {});
+  @override Future<CrmBenefit> consumeBenefit(UserProfile user, String benefitId, {
+    String activityTitle = '', String note = ''}) async {
+    final result = await _request('POST', '/crm/benefits/${Uri.encodeComponent(benefitId)}/redeem',
+      data: {'activityTitle': activityTitle, 'note': note});
     if (mapOf(result)['id'] == null) { throw const AppFailure('服务器未返回核销结果，不确认成功'); }
     return CrmBenefit.fromJson(result);
   }
+  @override Future<List<CrmBenefitRedemption>> benefitRedemptions(UserProfile user, String customerId) async {
+    final result = await _request('GET', '/crm/customers/${Uri.encodeComponent(customerId)}/benefit-redemptions',
+      query: {'page': '1', 'size': '20'});
+    if (result == null) { throw const AppFailure('服务器未返回权益核销流水'); }
+    return (result is List ? result : listOf(mapOf(result)['items']))
+      .map(CrmBenefitRedemption.fromJson).toList();
+  }
+  @override Future<List<CrmMallOrder>> mallOrders(UserProfile user, String customerId) async {
+    final result = await _request('GET', '/crm/customers/${Uri.encodeComponent(customerId)}/mall-orders',
+      query: {'page': '1', 'size': '20'});
+    if (result == null) { throw const AppFailure('服务器未返回商城订单'); }
+    return (result is List ? result : listOf(mapOf(result)['items']))
+      .map(CrmMallOrder.fromJson).toList();
+  }
+  @override Future<CrmTicketPass?> ticketPass(UserProfile user, String customerId) async {
+    final result = await _request('GET', '/crm/customers/${Uri.encodeComponent(customerId)}/ticket-pass');
+    return result == null ? null : CrmTicketPass.fromJson(result);
+  }
   @override Future<List<CrmActivity>> customerActivities(UserProfile user, String customerId) async {
-    final result = await _request('GET', '/crm/customers/${Uri.encodeComponent(customerId)}/activities');
+    final result = await _request('GET', '/crm/customers/${Uri.encodeComponent(customerId)}/activities',
+      query: {'page': '1', 'size': '20'});
     if (result == null) { throw const AppFailure('服务器未返回客户业务记录'); }
     return (result is List ? result : listOf(mapOf(result)['items']))
       .map(CrmActivity.fromJson).toList();
@@ -428,8 +639,26 @@ class ApiCrmGateway implements CrmGateway {
     if (mapOf(result)['id'] == null) { throw const AppFailure('服务器未返回已创建的员工档案'); }
     return EmployeeArchive.fromJson(result);
   }
+  @override Future<List<CrmContractDocument>> contractDocuments(UserProfile user, int employeeId) async {
+    final result = await _request('GET', '/hr/employees/$employeeId/contracts',
+      query: {'page': '1', 'size': '20'});
+    if (result == null) { throw const AppFailure('服务器未返回合同归档列表'); }
+    return (result is List ? result : listOf(mapOf(result)['items']))
+      .map(CrmContractDocument.fromJson).toList();
+  }
+  @override Future<CrmContractDocument> uploadContractDocument(UserProfile user, int employeeId, {
+    required String filePath, required String fileName}) async {
+    final extension = fileName.split('.').last.toLowerCase();
+    if (!const {'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'}.contains(extension)) {
+      throw const AppFailure('仅支持 PDF、Word 或图片格式的合同文件');
+    }
+    final result = await _uploadFile('/hr/employees/$employeeId/contracts', filePath, fileName);
+    if (mapOf(result)['id'] == null) { throw const AppFailure('服务器未返回归档凭证，不能确认上传成功'); }
+    return CrmContractDocument.fromJson(result);
+  }
   @override Future<List<CrmActivity>> employeeActivities(UserProfile user, int employeeId) async {
-    final result = await _request('GET', '/hr/employees/$employeeId/activities');
+    final result = await _request('GET', '/hr/employees/$employeeId/activities',
+      query: {'page': '1', 'size': '20'});
     if (result == null) { throw const AppFailure('服务器未返回员工业务记录'); }
     return (result is List ? result : listOf(mapOf(result)['items']))
       .map(CrmActivity.fromJson).toList();

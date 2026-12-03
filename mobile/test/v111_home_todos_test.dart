@@ -15,8 +15,8 @@ void main() {
     const first = DailyTodoStorage(12);
     const second = DailyTodoStorage(13);
     final date = DateTime(2026, 11, 4);
-    final original = DailyTodo(id: 'todo-001', date: '${date.year}-11-04',
-      title: '个人阅读计划');
+    final original =
+        DailyTodo(id: 'todo-001', date: '${date.year}-11-04', title: '个人阅读计划');
     await first.write([original]);
     expect((await first.read()).single.title, '个人阅读计划');
     expect(await second.read(), isEmpty);
@@ -44,8 +44,11 @@ void main() {
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = AppState();
     await tester.runAsync(() => app.login('demo001', 'demo123456'));
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: HomePage(
-      app: app, onTab: (_) {},
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: HomePage(
+      app: app,
+      onTab: (_) {},
     ))));
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
@@ -64,7 +67,8 @@ void main() {
   testWidgets('个人事项月历可打开新增事项输入框', (tester) async {
     await tester.binding.setSurfaceSize(const Size(430, 850));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SafeArea(child: DailyTodosCalendar(userId: 12)),
     )));
     await tester.pump(const Duration(milliseconds: 150));
@@ -74,7 +78,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 150));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('daily_todo_title_input')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('daily_todo_title_input')), '阅读半小时');
+    await tester.enterText(
+        find.byKey(const Key('daily_todo_title_input')), '阅读半小时');
     await tester.tap(find.byKey(const Key('daily_todo_save_button')));
     await tester.pumpAndSettle();
     expect(find.text('阅读半小时'), findsWidgets);

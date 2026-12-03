@@ -259,28 +259,6 @@ class MockRepository implements PandoraRepository {
   ];
   Future<List<TaskItem>> _myTasks() async => _tasksFor(_user.id);
 
-  // A visible, resolvable example of a subordinate incident, for demo builds
-  // only.  It is an actual demo assignment and progress record, NOT a fake
-  // badge count.  Two different teams get an example so founder / department /
-  // team-level accounts can all verify the red badge without first creating an
-  // incident on another account.  Production ApiRepository never uses this.
-  TaskItem? _showcaseIssue(int userId) {
-    if (userId != 13 && userId != 21) return null;
-    return TaskItem(
-      id: 399,
-      name: '【演示】跨部门接口协作',
-      details: '演示任务：下属上报接口鉴权异常，需管理者查看反馈并协助解决。',
-      status: 'BLOCKED',
-      source: 'RECEIVED',
-      urgency: 'URGENT',
-      taskType: 'DEVELOPMENT',
-      progressPercent: 45,
-      progressNote: '【演示异常】接口鉴权失败，等待上级协调权限。',
-      startDate: dayString(chinaNow.subtract(const Duration(days: 1))),
-      deadline: dayString(chinaNow.add(const Duration(days: 2))),
-    );
-  }
-
   Future<List<TaskItem>> _tasksFor(int userId) async {
     final p = await _prefs;
     final key = 'pandora_mock_tasks_$userId';
@@ -297,26 +275,14 @@ class MockRepository implements PandoraRepository {
       }
     }
 
-    // V1.10.3 demo-data migration: also works for users who already launched
-    // V1.10.2 and have saved their local task list. Never duplicates an issue.
-    // Once the assignee resolves the task, its saved status is preserved.
-    final example = _showcaseIssue(userId);
-    if (example != null && !items.any((t) => t.id == example.id && t.source == 'RECEIVED')) {
-      items = [...items, example];
+    // Remove the former badge-demo incident from existing local demo data.
+    // It was synthetic and should not be presented as a real employee issue.
+    final withoutBadgeDemo = items.where((task) =>
+      !(task.id == 399 && task.name == '【演示】跨部门接口协作')).toList();
+    if (withoutBadgeDemo.length != items.length) {
+      items = withoutBadgeDemo;
       await _writeTasksFor(userId, items);
-      final historyKey = _progressKey(userId, example.id);
-      if (p.getString(historyKey) == null) {
-        final name = users.firstWhere((u) => u.id == userId).name;
-        final event = TaskProgressRecord(
-          id: DateTime.now().microsecondsSinceEpoch,
-          status: 'BLOCKED',
-          note: example.progressNote,
-          authorName: name,
-          createdAt: DateTime.now().toUtc().toIso8601String(),
-          percent: example.progressPercent,
-        );
-        await p.setString(historyKey, jsonEncode([event.toJson()]));
-      }
+      await p.remove(_progressKey(userId, 399));
     }
     final existingIds = items.where((item) => item.source == 'RECEIVED')
       .map((item) => item.id).toSet();

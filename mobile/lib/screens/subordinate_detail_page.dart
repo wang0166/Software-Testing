@@ -127,11 +127,6 @@ class _SubordinateDetailPageState extends State<SubordinateDetailPage> {
           const SizedBox(height: 12),
           BusinessPanel(
             title: member.isActive ? '当前任务' : '任务记录', count: null,
-            trailing:member.visibleIssueCount>0?Container(
-              padding:const EdgeInsets.symmetric(horizontal:7,vertical:4),
-              decoration:BoxDecoration(color:const Color(0xFFD63D39),borderRadius:BorderRadius.circular(13)),
-              child:Text('${member.visibleIssueCount}',
-                style:const TextStyle(color:Colors.white,fontWeight:FontWeight.w900))):null,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -141,12 +136,9 @@ class _SubordinateDetailPageState extends State<SubordinateDetailPage> {
                   Expanded(child: _metric('已完成', member.completed)),
                 ]),
                 const SizedBox(height: 10),
-                Wrap(spacing:13,runSpacing:7,children:[
-                  Text('待解决问题 ${member.visibleIssueCount}',
-                    style:const TextStyle(color:Palette.coral,fontSize:12,fontWeight:FontWeight.w700)),
-                  Text('逾期 ${member.tasks.where((t)=>t.isOverdue).length}',
-                    style:const TextStyle(color:Palette.coral,fontSize:12,fontWeight:FontWeight.w700)),
-                ]),
+                Text('逾期 ${member.tasks.where((t)=>t.isOverdue).length}',
+                  style: const TextStyle(color: Palette.coral, fontSize: 12,
+                    fontWeight: FontWeight.w700)),
                 const SizedBox(height: 12),
                 TextField(controller: _taskSearch,
                   onChanged: (_) => setState(() => _shownTasks = 20),

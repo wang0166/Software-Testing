@@ -38,7 +38,9 @@ void main() {
     await tester.tap(find.byKey(const Key('view_create_task')));
     await tester.pumpAndSettle();
     expect(find.byType(DispatchPage), findsOneWidget);
-    expect(find.text('任务派发申请'), findsOneWidget);
+    expect(find.text('创建派发任务'), findsOneWidget);
+    expect(find.text('任务派发申请'), findsNothing);
+    expect(find.text('任务标题'), findsOneWidget);
   });
 
   testWidgets('手机宽度下派发任务页面可打开', (tester) async {
@@ -69,4 +71,23 @@ void main() {
     expect(find.byType(DispatchPage), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('客户CRM和人员档案不显示创建任务入口', (tester) async {
+    final app = AppState();
+    await tester.runAsync(() => app.login('founder', 'demo123456'));
+    await tester.pumpWidget(MaterialApp(home: ViewPage(app: app)));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('company_tab_4')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('view_create_task')), findsNothing);
+    expect(find.text('创建任务'), findsNothing);
+
+    await tester.ensureVisible(find.byKey(const ValueKey('company_tab_5')));
+    await tester.tap(find.byKey(const ValueKey('company_tab_5')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('view_create_task')), findsNothing);
+    expect(find.text('创建任务'), findsNothing);
+  });
+
 }
