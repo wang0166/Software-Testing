@@ -1,5 +1,5 @@
 # ---------- Build stage ----------
-FROM m.daocloud.io/docker.io/library/maven:3.9.11-eclipse-temurin-17 AS builder
+FROM maven:3.9.11-eclipse-temurin-17 AS builder
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ RUN mvn -B -DskipTests package
 
 
 # ---------- Runtime stage ----------
-FROM m.daocloud.io/docker.io/library/eclipse-temurin:17-jre
+FROM eclipse-temurin:17-jre
 
 WORKDIR /app
 

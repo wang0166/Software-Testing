@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/app_state.dart';
 import 'package:mobile/screens/view_page.dart';
 import 'package:mobile/screens/dispatch_page.dart';
+import 'package:mobile/core/models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -38,5 +39,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DispatchPage), findsOneWidget);
     expect(find.text('任务派发申请'), findsOneWidget);
+  });
+
+  testWidgets('手机宽度下派发任务页面可打开', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    final app = AppState();
+    await tester.runAsync(() => app.login('demo001', 'demo123456'));
+    await tester.pumpWidget(MaterialApp(home: ViewPage(app: app)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('view_create_task')));
+    await tester.pumpAndSettle();
+    expect(find.byType(DispatchPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('其他类型的派发申请可以打开编辑界面', (tester) async {
+    final app = AppState();
+    await tester.runAsync(() => app.login('demo001', 'demo123456'));
+    const issued = IssuedTask(id: 1, name: '其他任务', details: '说明',
+      startDate: '2026-12-04T09:00:00', deadline: '2026-12-05T09:00:00',
+      taskType: 'OTHER', recordType: 'CREATE_REQUEST');
+    await tester.pumpWidget(MaterialApp(home: DispatchPage(app: app, editing: issued)));
+    await tester.pumpAndSettle();
+    expect(find.byType(DispatchPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

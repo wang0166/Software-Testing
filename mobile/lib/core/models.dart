@@ -85,16 +85,17 @@ class TaskItem {
   final String? progressUpdatedAt;
   /// Server-calculated unresolved issues when available; null means unsupported.
   final int? openIssueCount;
-  final String handoverStatus, handoverToName;
+  final String handoverStatus, handoverToName, handoverFromName;
   int get visibleIssueCount => handoverStatus == 'COMPLETED'
     ? 0 : (openIssueCount ?? (status == 'BLOCKED' ? 1 : 0));
   const TaskItem({required this.id,required this.name,required this.details,required this.status,required this.source,this.urgency='NOT_URGENT',this.deadline,this.startDate,this.taskId,this.senderId,this.reviewStatus='NONE',this.taskType='GENERAL',this.assigneeName='',this.progressNote='',this.progressPercent,this.progressUpdatedAt,this.openIssueCount,
-    this.handoverStatus='NONE',this.handoverToName=''});
+    this.handoverStatus='NONE',this.handoverToName='',this.handoverFromName=''});
   factory TaskItem.fromJson(dynamic obj,{String source='PERSONAL'}) {
     final j=mapOf(obj);
     return TaskItem(id:intOf(j[source=='RECEIVED'?'assignmentId':'id'],intOf(j['id'],intOf(j['personalTaskId']))),name:textOf(j['name']),details:textOf(j['details']),status:textOf(j['executionStatus'],textOf(j['status'],'NOT_STARTED')),source:source,urgency:textOf(j['urgency'],'NOT_URGENT'),deadline:j['deadline']?.toString(),startDate:j['startDate']?.toString(),taskId:j['taskId']==null?null:intOf(j['taskId']),senderId:j['senderId']==null?intOf(mapOf(j['sender'])['id'],0):intOf(j['senderId']),reviewStatus:textOf(j['reviewStatus'],'NONE'),taskType:textOf(j['taskType'],textOf(j['category'],textOf(j['type'],'GENERAL'))),assigneeName:textOf(j['assigneeName'],textOf(j['receiverName'],textOf(mapOf(j['assignee'])['realName']))),progressNote:textOf(j['progressNote'],textOf(j['progressRemark'],textOf(j['remarks']))),progressPercent:j['progressPercent']==null && j['completionRate']==null ? null : intOf(j['progressPercent'],intOf(j['completionRate'])).clamp(0,100).toInt(),progressUpdatedAt:j['progressUpdatedAt']?.toString(),openIssueCount:j['openIssueCount']==null && j['unresolvedIssueCount']==null?null:intOf(j['openIssueCount'],intOf(j['unresolvedIssueCount'])).clamp(0,999).toInt(),
     handoverStatus:textOf(j['handoverStatus'],'NONE'),
-    handoverToName:textOf(j['handoverToName']));
+    handoverToName:textOf(j['handoverToName']),
+    handoverFromName:textOf(j['handoverFromName']));
   }
   String get statusLabel=>const {'NOT_STARTED':'待开始','IN_PROGRESS':'进行中','COMPLETED':'已完成','BLOCKED':'受阻'}[status]??status;
   Map<String,dynamic> toJson()=>{'id':id,'name':name,'details':details,'status':status,'source':source,'urgency':urgency,'deadline':deadline,'startDate':startDate,'taskId':taskId,'senderId':senderId,'reviewStatus':reviewStatus,'taskType':taskType,'assigneeName':assigneeName,'progressNote':progressNote,'progressPercent':progressPercent,'progressUpdatedAt':progressUpdatedAt,'openIssueCount':openIssueCount,

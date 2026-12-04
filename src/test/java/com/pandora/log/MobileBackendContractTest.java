@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.mock.web.MockMultipartFile;
 import com.fasterxml.jackson.databind.*;
 import com.pandora.log.security.TokenHashService;
 import com.pandora.log.service.LogDeadlineService;
@@ -166,48 +167,43 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(changes.get(0).path("before").asText()).isEqualTo("原内容");
         response(get("/api/audits").param("objectType","USER"),admin,null,400);
     }
-    @Test void approvedChangeIsSingleUseAndRevokesAllSessions() throws Exception {
+    @Test void authenticatedUserChangesPasswordDirectlyAndRevokesAllSessions() throws Exception {
         String refresh=login("member",PASSWORD).path("refreshToken").asText();
-        response(post("/api/account/password-change"),employee,Map.of("newPassword","new-member-pass"),403);
-        long id=changeRequest();
-        response(post("/api/account/password-change-requests"),employee,Map.of(),409);
-        response(get("/api/password-requests"),employee,null,403);
-        response(post("/api/password-requests/"+id+"/review"),employee,review("APPROVED"),403);
-        ok(post("/api/password-requests/"+id+"/review"),admin,review("APPROVED"));
-        assertThat(ok(get("/api/account/password-change-requests/me"),employee,null).path("status").asText()).isEqualTo("APPROVED");
-        response(post("/api/account/password-change"),employee,Map.of("newPassword","密".repeat(30)),400);
-        ok(post("/api/account/password-change"),employee,Map.of("newPassword","new-member-pass"));
+        JsonNode changed=response(post("/api/account/password-change"),employee,
+                Map.of("currentPassword",PASSWORD,"newPassword","New!MemberPass123"),200);
+        assertThat(changed.path("message").asText()).isEqualTo("密码修改成功");
+        assertThat(changed.path("data").path("status").asText()).isEqualTo("CHANGED");
         response(get("/api/auth/me"),employee,null,401);
         response(post("/api/auth/refresh"),null,Map.of("refreshToken",refresh),401);
-        String fresh=login("member","new-member-pass").path("accessToken").asText();
-        response(post("/api/account/password-change"),fresh,Map.of("newPassword","another-pass"),403);
-        assertThat(ok(get("/api/account/password-change-requests/me"),fresh,null).path("status").asText()).isEqualTo("NONE");
-        assertThat(jdbc.queryForObject("SELECT status FROM password_requests WHERE id=?",String.class,id)).isEqualTo("CONSUMED");
-        assertNoSecretInAudit("new-member-pass",refresh);
+        login("member","New!MemberPass123");
+        assertThat(jdbc.queryForObject("SELECT password_hash FROM users WHERE id=?",String.class,employeeId))
+                .startsWith("{bcrypt-sha256}$2").doesNotContain("New!MemberPass123");
+        assertNoSecretInAudit("New!MemberPass123",PASSWORD,refresh);
     }
-    @Test void reviewsRequireIdentityCheckReauthenticationAndDifferentAdmin() throws Exception {
-        long id=changeRequest();
-        response(post("/api/password-requests/"+id+"/review"),admin,Map.of("decision","APPROVED","currentPassword",PASSWORD),400);
-        response(post("/api/password-requests/"+id+"/review"),admin,Map.of("decision","APPROVED","identityVerified",true,"currentPassword","x".repeat(73)),400);
-        response(post("/api/password-requests/"+id+"/review"),admin,Map.of("decision","APPROVED","identityVerified",true,"currentPassword","wrong-password"),401);
-        ok(post("/api/account/password-change-requests"),admin,Map.of());
-        long self=jdbc.queryForObject("SELECT id FROM password_requests WHERE user_id=?",Long.class,adminId);
-        response(post("/api/password-requests/"+self+"/review"),admin,review("APPROVED"),403);
-        assertNoSecretInAudit(PASSWORD,"wrong-password");
+    @Test void passwordChangeRequiresOriginalPasswordAndStrongDifferentPassword() throws Exception {
+        response(post("/api/account/password-change"),employee,
+                Map.of("currentPassword","wrong-password","newPassword","New!MemberPass123"),401);
+        response(post("/api/account/password-change"),employee,
+                Map.of("currentPassword",PASSWORD,"newPassword",PASSWORD),400);
+        response(post("/api/account/password-change"),employee,
+                Map.of("currentPassword",PASSWORD,"newPassword","Password123!"),400);
+        response(post("/api/account/password-change"),employee,
+                Map.of("currentPassword",PASSWORD,"newPassword","only-lowercase-password"),400);
+        assertThat(login("member",PASSWORD).path("accessToken").asText()).isNotBlank();
     }
-    @Test void rejectedAndExpiredApplicationsCanBeRequestedAgain() throws Exception {
-        long id=changeRequest();ok(post("/api/password-requests/"+id+"/review"),admin,review("REJECTED"));
-        assertThat(ok(get("/api/account/password-change-requests/me"),employee,null).path("status").asText()).isEqualTo("REJECTED");
-        long next=changeRequest();at(today.plusDays(2).atTime(9,0));
-        assertThat(ok(get("/api/account/password-change-requests/me"),employee,null).path("status").asText()).isEqualTo("NONE");
-        response(post("/api/password-requests/"+next+"/review"),admin,review("APPROVED"),409);
-        changeRequest();
+    @Test void passwordChangeFailuresAreRateLimited() throws Exception {
+        for(int i=0;i<5;i++) response(post("/api/account/password-change"),employee,
+                Map.of("currentPassword","wrong-"+i,"newPassword","New!MemberPass123"),401);
+        response(post("/api/account/password-change"),employee,
+                Map.of("currentPassword",PASSWORD,"newPassword","New!MemberPass123"),429);
     }
-    @Test void approvedApplicationExpiresAfterFifteenMinutes() throws Exception {
-        long id=changeRequest();ok(post("/api/password-requests/"+id+"/review"),admin,review("APPROVED"));
-        at(today.atTime(22,15));
-        response(post("/api/account/password-change"),employee,Map.of("newPassword","new-member-pass"),403);
-        assertThat(ok(get("/api/password-requests?status=EXPIRED"),admin,null).path("total").asLong()).isEqualTo(1);
+    @Test void adminReviewOnlyExposesForgottenPasswordRecovery() throws Exception {
+        jdbc.update("INSERT INTO password_requests(user_id,kind,auth_version,created_at,expires_at) " +
+                "VALUES (?,'CHANGE',0,now(),now()+interval '1 hour')",employeeId);
+        assertThat(ok(get("/api/password-requests"),admin,null).path("total").asLong()).isZero();
+        response(get("/api/password-requests?kind=CHANGE"),admin,null,400);
+        long legacy=jdbc.queryForObject("SELECT id FROM password_requests WHERE kind='CHANGE'",Long.class);
+        response(post("/api/password-requests/"+legacy+"/review"),admin,review("APPROVED"),404);
     }
     @Test void anonymousResetResponseIsUniformAndRequestsAreLimited() throws Exception {
         JsonNode expected=response(post("/api/auth/password-reset-requests"),null,Map.of("username","missing-account"),200);
@@ -230,9 +226,9 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
     }
     @Test void oldRecoveryApprovalDiesWhenAdministratorResetsPassword() throws Exception {
         long id=resetRequest();String token=ok(post("/api/password-requests/"+id+"/review"),admin,review("APPROVED")).path("recoveryToken").asText();
-        ok(put("/api/users/"+employeeId+"/password"),admin,Map.of("password","admin-replacement"));
+        ok(put("/api/users/"+employeeId+"/password"),admin,Map.of("password","Admin!Replacement123"));
         response(post("/api/auth/password-reset"),null,Map.of("token",token,"newPassword","not-authorized"),400);
-        login("member","admin-replacement");
+        login("member","Admin!Replacement123");
     }
     @Test void simultaneousApprovalsAndRecoveriesHaveOnlyOneWinner() throws Exception {
         long id=resetRequest();
@@ -303,6 +299,8 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(ok(get("/api/tasks/dispatch-requests/mine"),leader,null)
                 .path("items").get(0).path("status").asText()).isEqualTo("PENDING");
         assertThat(ok(get("/api/tasks/dispatch-requests/reviewable"),manager,null)
+                .path("items").get(0).path("requestId").asLong()).isEqualTo(requestId);
+        assertThat(ok(get("/api/tasks/dispatch-requests/inbox"),manager,null)
                 .path("items").get(0).path("requestId").asLong()).isEqualTo(requestId);
 
         JsonNode approved=ok(post("/api/tasks/dispatch-requests/"+requestId+"/review"),manager,
@@ -439,6 +437,17 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 .isEqualTo("APPROVED");
         assertThat(ok(get("/api/audits").param("objectType","TASK").param("action","修改任务"),admin,null)
                 .path("total").asInt()).isEqualTo(1);
+
+        long successor=user("handover_target","EMPLOYEE",departmentId,teamId);
+        String successorToken=login("handover_target",PASSWORD).path("accessToken").asText();
+        long batch=ok(post("/api/users/"+employeeId+"/handover"),admin,
+                Map.of("recipientId",successor)).path("id").asLong();
+        ok(post("/api/employee-handovers/"+batch+"/confirm"),successorToken,Map.of());
+        ok(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers h JOIN task_assignments a "
+                + "ON a.id=h.original_assignment_id WHERE a.task_id=?",Long.class,taskId)).isEqualTo(1L);
+        response(post("/api/tasks/"+taskId+"/change-requests"),founder,Map.of("action","DELETE"),409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers",Long.class)).isEqualTo(1L);
     }
 
     @Test void crmScopesTransactionalBenefitsActivitiesAndRevenueMatchMobileContract() throws Exception {
@@ -454,6 +463,8 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         long customerId=customer.path("id").asLong();
         assertThat(customer.path("departmentId").asLong()).isEqualTo(departmentId);
         assertThat(ok(get("/api/crm/customers"),manager,null).path("total").asInt()).isEqualTo(1);
+        assertThat(ok(get("/api/crm/customers?keyword=演出年卡"),manager,null).path("total").asInt()).isEqualTo(1);
+        assertThat(ok(get("/api/crm/customers?business=演出活动"),manager,null).path("total").asInt()).isEqualTo(1);
         assertThat(ok(get("/api/crm/customers"),employee,null).path("total").asInt()).isZero();
         assertThat(ok(get("/api/crm/customers"),other,null).path("total").asInt()).isZero();
 
@@ -500,10 +511,11 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 .isEqualTo(contractEnd.toString());
         assertThat(managerView.path("items").get(0).path("contractArchiveStatus").asText())
                 .isEqualTo("RESTRICTED");
+        assertThat(ok(get("/api/hr/employees?keyword=研发部"),manager,null).path("total").asInt()).isEqualTo(3);
         response(get("/api/hr/employees"),employee,null,403);
     }
 
-    @Test void disablingEmployeeCreatesOneHandoverAndSupervisorCanConfirmOnlyOnce() throws Exception {
+    @Test void administratorStartsOneRecipientHandoverBeforeDisablingEmployee() throws Exception {
         long successor=user("successor","EMPLOYEE",departmentId,teamId);
         String successorToken=login("successor",PASSWORD).path("accessToken").asText();
         long taskId=ok(post("/api/tasks"),leader,
@@ -513,30 +525,95 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 .path("assignmentId").asLong();
         ok(post("/api/tasks/assignments/"+assignment+"/progress-updates"),employee,
                 Map.of("status","IN_PROGRESS","progressPercent",45,"note","已完成资料核对"));
+        long personal=jdbc.queryForObject("INSERT INTO personal_tasks(owner_id,name,details) " +
+                "VALUES (?,'待办','交接说明') RETURNING id",Long.class,employeeId);
+        long daily=jdbc.queryForObject("INSERT INTO daily_items(user_id,item_date,title) " +
+                "VALUES (?,?,'每日事项') RETURNING id",Long.class,employeeId,today);
+        long customer=jdbc.queryForObject("INSERT INTO crm_customers(name,category,business,owner_id) " +
+                "VALUES ('交接客户','COMPANY','业务',?) RETURNING id",Long.class,employeeId);
+        long activity=jdbc.queryForObject("INSERT INTO crm_activities(customer_id,kind,title,status," +
+                "activity_date,owner_id) VALUES (?,'VISIT','待跟进','PENDING',?,?) RETURNING id",
+                Long.class,customer,today,employeeId);
 
-        ok(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0));
-        JsonNode inbox=ok(get("/api/tasks/handovers"),leader,null);
-        assertThat(inbox.path("total").asInt()).isEqualTo(1);
-        JsonNode handover=inbox.path("items").get(0);
-        assertThat(handover.path("originalAssignmentId").asLong()).isEqualTo(assignment);
-        assertThat(handover.path("progressPercent").asInt()).isEqualTo(45);
-        String handoverId=handover.path("id").asText();
-        assertThat(ok(get("/api/tasks/handovers/"+handoverId+"/candidates"),leader,null)
-                .path("items").findValuesAsText("id")).contains(String.valueOf(successor));
-
-        JsonNode completed=ok(post("/api/tasks/handovers/"+handoverId+"/confirm"),leader,Map.of(
-                "newAssigneeId",successor,"note","资料已交接，继续执行"));
+        response(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0),409);
+        JsonNode started=ok(post("/api/users/"+employeeId+"/handover"),admin,
+                Map.of("recipientId",successor));
+        String handoverId=started.path("id").asText();
+        response(post("/api/users/"+employeeId+"/handover"),admin,
+                Map.of("recipientId",successor),409);
+        response(post("/api/employee-handovers/"+handoverId+"/confirm"),leader,Map.of(),403);
+        JsonNode completed=ok(post("/api/employee-handovers/"+handoverId+"/confirm"),successorToken,Map.of());
         assertThat(completed.path("status").asText()).isEqualTo("COMPLETED");
-        assertThat(completed.path("newAssignmentId").asLong()).isPositive();
-        response(post("/api/tasks/handovers/"+handoverId+"/confirm"),leader,Map.of(
-                "newAssigneeId",successor,"note","重复交接"),409);
+        response(post("/api/employee-handovers/"+handoverId+"/confirm"),successorToken,Map.of(),409);
+        ok(patch("/api/users/"+employeeId+"/status"),admin,Map.of("status",0));
         JsonNode received=ok(get("/api/tasks/received"),successorToken,null).path("items").get(0);
         assertThat(received.path("taskId").asLong()).isEqualTo(taskId);
         assertThat(received.path("executionStatus").asText()).isEqualTo("IN_PROGRESS");
         assertThat(received.path("progressPercent").asInt()).isEqualTo(45);
-        assertThat(ok(get("/api/tasks/handovers"),successorToken,null).path("total").asInt()).isZero();
+        assertThat(received.path("handoverFromName").asText()).isEqualTo("member");
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM personal_tasks WHERE id=?",Long.class,personal))
+                .isEqualTo(successor);
+        assertThat(jdbc.queryForObject("SELECT user_id FROM daily_items WHERE id=?",Long.class,daily))
+                .isEqualTo(successor);
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM crm_customers WHERE id=?",Long.class,customer))
+                .isEqualTo(successor);
+        assertThat(jdbc.queryForObject("SELECT owner_id FROM crm_activities WHERE id=?",Long.class,activity))
+                .isEqualTo(successor);
+        JsonNode items=ok(get("/api/employee-handovers/"+handoverId+"/items"),successorToken,null);
+        assertThat(items.findValuesAsText("itemType")).contains("TASK","PERSONAL_TASK",
+                "DAILY_ITEM","CRM_CUSTOMER","CRM_ACTIVITY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers WHERE original_assignment_id=?",
                 Long.class,assignment)).isEqualTo(1L);
+        JsonNode deleteRequest=ok(post("/api/tasks/"+taskId+"/change-requests"),leader,Map.of("action","DELETE"));
+        response(post("/api/tasks/change-requests/"+deleteRequest.path("id").asLong()+"/approve"),manager,Map.of(),409);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers WHERE original_assignment_id=?",
+                Long.class,assignment)).isEqualTo(1L);
+    }
+
+    @Test void crmDetailsAndContractFilesUseRealRecordsAndServerPermissions() throws Exception {
+        jdbc.update("INSERT INTO crm_mall_members(member_id) VALUES ('mall-1')");
+        jdbc.update("INSERT INTO crm_mall_orders(member_id,order_number,product_summary,amount_fen,ordered_at,status) " +
+                "VALUES ('mall-1','order-1','商品',1288,now(),'PAID')");
+        jdbc.update("INSERT INTO crm_ticket_passes(card_id,tier,valid_from,valid_until,total_count) " +
+                "VALUES ('card-1','金卡',?, ?,2)", today.minusDays(1), today.plusDays(30));
+        JsonNode customer=ok(post("/api/crm/customers"),manager,Map.of(
+                "name","客户","category","PERSON","business","PERFORMANCE"));
+        long customerId=customer.path("id").asLong();
+        response(put("/api/crm/customers/"+customerId),manager,Map.of(
+                "name","客户","category","PERSON","business","PERFORMANCE",
+                "linkedMallMemberId","fake"),400);
+        JsonNode updated=ok(put("/api/crm/customers/"+customerId),manager,Map.of(
+                "name","客户","category","PERSON","business","PERFORMANCE",
+                "linkedMallMemberId","mall-1","linkedTicketCardId","card-1"));
+        assertThat(updated.path("linkedTicketCardId").asText()).isEqualTo("card-1");
+        assertThat(ok(get("/api/crm/customers/"+customerId+"/mall-orders"),manager,null)
+                .path("items").get(0).path("amountFen").asLong()).isEqualTo(1288);
+        long benefit=jdbc.queryForObject("INSERT INTO crm_benefits(customer_id,title,total_count,annual_card) " +
+                "VALUES (?,'年卡权益',2,true) RETURNING id",Long.class,customerId);
+        ok(post("/api/crm/benefits/"+benefit+"/redeem"),manager,Map.of("note","到场"));
+        assertThat(ok(get("/api/crm/customers/"+customerId+"/ticket-pass"),manager,null)
+                .path("remainingCount").asInt()).isEqualTo(1);
+        assertThat(ok(get("/api/crm/customers/"+customerId+"/benefit-redemptions"),manager,null)
+                .path("items").get(0).path("note").asText()).isEqualTo("到场");
+        response(get("/api/crm/customers/"+customerId+"/mall-orders"),other,null,404);
+
+        MockMultipartFile file=new MockMultipartFile("file","contract.pdf","application/pdf",
+                "%PDF-1.4\ncontract".getBytes(StandardCharsets.UTF_8));
+        var upload=multipart("/api/hr/employees/"+employeeId+"/contracts").file(file)
+                .header("Authorization","Bearer "+manager);
+        assertThat(mvc.perform(upload).andReturn().getResponse().getStatus()).isEqualTo(403);
+        long founderId=jdbc.queryForObject("INSERT INTO users(username,password_hash,real_name,role_code) " +
+                "VALUES ('contract_founder',?,'负责人','FOUNDER') RETURNING id",Long.class,passwords.encode(PASSWORD));
+        String founder=login("contract_founder",PASSWORD).path("accessToken").asText();
+        var good=multipart("/api/hr/employees/"+employeeId+"/contracts").file(file)
+                .header("Authorization","Bearer "+founder);
+        JsonNode uploaded=json.readTree(mvc.perform(good).andReturn().getResponse().getContentAsString()).path("data");
+        assertThat(uploaded.path("archiveStatus").asText()).isEqualTo("ARCHIVED");
+        assertThat(ok(get("/api/hr/employees/"+employeeId+"/contracts"),founder,null)
+                .path("total").asInt()).isEqualTo(1);
+        response(get(uploaded.path("url").asText()),manager,null,403);
+        assertThat(mvc.perform(get(uploaded.path("url").asText()).header("Authorization","Bearer "+founder))
+                .andReturn().getResponse().getContentAsByteArray()).startsWith("%PDF".getBytes(StandardCharsets.UTF_8));
     }
 
     private void at(LocalDateTime time) { instant=time.atZone(ZONE).toInstant(); }
@@ -546,10 +623,6 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
     }
     private Map<String,Object> task(String start,String end,long user) {return Map.of("name","分钟任务","details","完整说明","startDate",start,"deadline",end,"urgency","NOT_URGENT","assigneeIds",List.of(user));}
     private Map<String,Object> review(String decision) {return Map.of("decision",decision,"identityVerified",true,"currentPassword",PASSWORD);}
-    private long changeRequest() throws Exception {
-        ok(post("/api/account/password-change-requests"),employee,Map.of());
-        return jdbc.queryForObject("SELECT max(id) FROM password_requests WHERE user_id=? AND kind='CHANGE'",Long.class,employeeId);
-    }
     private long resetRequest() throws Exception {
         ok(post("/api/auth/password-reset-requests"),null,Map.of("username","member"));
         return jdbc.queryForObject("SELECT max(id) FROM password_requests WHERE user_id=? AND kind='RESET'",Long.class,employeeId);

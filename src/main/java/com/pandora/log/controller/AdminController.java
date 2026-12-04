@@ -14,8 +14,9 @@ public class AdminController {
     private final AdminOrganizationService org;
     private final AdminMatterService matters;
     private final AdminAuditService audits;
-    public AdminController(AdminUserService users, AdminOrganizationService org, AdminMatterService matters, AdminAuditService audits) {
-        this.users = users; this.org = org; this.matters = matters; this.audits = audits;
+    private final EmployeeHandoverService handovers;
+    public AdminController(AdminUserService users, AdminOrganizationService org, AdminMatterService matters, AdminAuditService audits, EmployeeHandoverService handovers) {
+        this.users = users; this.org = org; this.matters = matters; this.audits = audits; this.handovers = handovers;
     }
     @GetMapping("/users")
     public ApiResponse<PageResult<UserDto>> users(@RequestParam(required=false) String keyword,
@@ -28,6 +29,20 @@ public class AdminController {
     @PostMapping("/users") public ApiResponse<IdDto> createUser(@Valid @RequestBody CreateUserRequest r) { return ApiResponse.success(users.create(r)); }
     @PutMapping("/users/{id}") public ApiResponse<Void> updateUser(@PathVariable Long id, @Valid @RequestBody UpdateUserRequest r) { users.update(id,r); return ApiResponse.success(); }
     @PatchMapping("/users/{id}/status") public ApiResponse<Void> status(@PathVariable Long id, @Valid @RequestBody UserStatusRequest r) { users.status(id,r); return ApiResponse.success(); }
+    public record StartHandoverRequest(Long recipientId) {}
+    @PostMapping("/users/{id}/handover") public ApiResponse<EmployeeHandoverService.Batch> startHandover(
+            @PathVariable Long id, @RequestBody StartHandoverRequest request) {
+        return ApiResponse.success(handovers.initiate(id, request == null ? null : request.recipientId()));
+    }
+    @GetMapping("/employee-handovers/{id}") public ApiResponse<EmployeeHandoverService.Batch> handover(@PathVariable Long id) {
+        return ApiResponse.success(handovers.get(id));
+    }
+    @GetMapping("/employee-handovers/{id}/items") public ApiResponse<List<EmployeeHandoverService.Item>> handoverItems(@PathVariable Long id) {
+        return ApiResponse.success(handovers.items(id));
+    }
+    @PostMapping("/employee-handovers/{id}/confirm") public ApiResponse<EmployeeHandoverService.Batch> confirmHandover(@PathVariable Long id) {
+        return ApiResponse.success(handovers.confirm(id));
+    }
     @PutMapping("/users/{id}/password") public ApiResponse<Void> password(@PathVariable Long id, @Valid @RequestBody PasswordRequest r) { users.password(id,r); return ApiResponse.success(); }
     @GetMapping("/companies") public ApiResponse<List<CompanyDto>> companies() { return ApiResponse.success(org.companies()); }
     @GetMapping("/companies/{id}") public ApiResponse<CompanyDto> company(@PathVariable Long id) { return ApiResponse.success(org.company(id)); }

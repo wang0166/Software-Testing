@@ -5,7 +5,6 @@ import 'package:mobile/core/app_state.dart';
 import 'package:mobile/screens/view_page.dart';
 import 'package:mobile/screens/crm_customers_page.dart';
 import 'package:mobile/screens/employee_archive_page.dart';
-import 'package:mobile/screens/task_handover_page.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +35,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('交接状态统一下拉筛选，不再出现突兀独立按钮', (tester) async {
+  testWidgets('交接任务直接进入接收列表，没有单独交接筛选', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = AppState();
@@ -45,12 +44,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('company_tab_1')));
     await tester.pump();
-    expect(find.byKey(const Key('task_handover_filter')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('task_handover_filter')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('待交接').last);
-    await tester.pump();
-    expect(find.byType(TaskHandoverInbox), findsOneWidget);
+    expect(find.byKey(const Key('task_handover_filter')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

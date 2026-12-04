@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,6 +19,10 @@ import com.pandora.log.dto.CrmDtos.CreateActivityRequest;
 import com.pandora.log.dto.CrmDtos.CreateCustomerRequest;
 import com.pandora.log.dto.CrmDtos.CustomerDto;
 import com.pandora.log.dto.CrmDtos.RevenueSummaryDto;
+import com.pandora.log.dto.CrmDtos.MallOrderDto;
+import com.pandora.log.dto.CrmDtos.TicketPassDto;
+import com.pandora.log.dto.CrmDtos.BenefitRedemptionDto;
+import com.pandora.log.dto.CrmDtos.RedeemBenefitRequest;
 import com.pandora.log.service.CrmService;
 
 @RestController
@@ -44,14 +49,38 @@ public class CrmController {
         return ApiResponse.success(service.createCustomer(request));
     }
 
+    @PutMapping("/customers/{customerId}")
+    public ApiResponse<CustomerDto> updateCustomer(@PathVariable Long customerId,
+            @RequestBody CreateCustomerRequest request) {
+        return ApiResponse.success(service.updateCustomer(customerId, request));
+    }
+
+    @GetMapping("/customers/{customerId}/mall-orders")
+    public ApiResponse<PageResult<MallOrderDto>> mallOrders(@PathVariable Long customerId,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.mallOrders(customerId, page, size));
+    }
+
+    @GetMapping("/customers/{customerId}/ticket-pass")
+    public ApiResponse<TicketPassDto> ticketPass(@PathVariable Long customerId) {
+        return ApiResponse.success(service.ticketPass(customerId));
+    }
+
+    @GetMapping("/customers/{customerId}/benefit-redemptions")
+    public ApiResponse<PageResult<BenefitRedemptionDto>> redemptions(@PathVariable Long customerId,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.redemptions(customerId, page, size));
+    }
+
     @GetMapping("/customers/{customerId}/benefits")
     public ApiResponse<List<BenefitDto>> benefits(@PathVariable Long customerId) {
         return ApiResponse.success(service.benefits(customerId));
     }
 
     @PostMapping("/benefits/{benefitId}/redeem")
-    public ApiResponse<BenefitDto> redeem(@PathVariable Long benefitId) {
-        return ApiResponse.success(service.redeem(benefitId));
+    public ApiResponse<BenefitDto> redeem(@PathVariable Long benefitId,
+            @RequestBody(required = false) RedeemBenefitRequest request) {
+        return ApiResponse.success(service.redeem(benefitId, request));
     }
 
     @GetMapping("/customers/{customerId}/activities")

@@ -9,12 +9,18 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 
 import com.pandora.log.common.ApiResponse;
 import com.pandora.log.common.PageResult;
 import com.pandora.log.dto.CrmDtos.ActivityDto;
 import com.pandora.log.dto.CrmDtos.CreateEmployeeArchiveRequest;
 import com.pandora.log.dto.CrmDtos.EmployeeArchiveDto;
+import com.pandora.log.dto.CrmDtos.ContractFileDto;
 import com.pandora.log.service.HrService;
 
 @RestController
@@ -47,5 +53,25 @@ public class HrController {
     @GetMapping("/employees/{id}/activities")
     public ApiResponse<List<ActivityDto>> activities(@PathVariable Long id) {
         return ApiResponse.success(service.employeeActivities(id));
+    }
+
+    @GetMapping("/employees/{id}/contracts")
+    public ApiResponse<PageResult<ContractFileDto>> contracts(@PathVariable Long id,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.contracts(id, page, size));
+    }
+
+    @PostMapping(value = "/employees/{id}/contracts", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<ContractFileDto> uploadContract(@PathVariable Long id,
+            @RequestPart("file") MultipartFile file) {
+        return ApiResponse.success(service.uploadContract(id, file));
+    }
+
+    @GetMapping("/employees/{id}/contracts/{fileId}/content")
+    public ResponseEntity<byte[]> contractContent(@PathVariable Long id, @PathVariable Long fileId) {
+        HrService.ContractContent file = service.contractContent(id, fileId);
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
+                "inline; filename=\"contract-" + fileId + "\"")
+                .contentType(MediaType.parseMediaType(file.contentType())).body(file.bytes());
     }
 }

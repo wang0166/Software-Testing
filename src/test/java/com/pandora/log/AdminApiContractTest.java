@@ -16,6 +16,7 @@ import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import com.fasterxml.jackson.databind.*;
+import com.pandora.log.security.PasswordService;
 import com.pandora.log.support.EmbeddedPostgresSupport;
 
 /** 在独立 PostgreSQL 数据库内验证 SQL、事务、权限与前端契约，不接触业务数据库。 */
@@ -23,7 +24,7 @@ import com.pandora.log.support.EmbeddedPostgresSupport;
 @AutoConfigureMockMvc
 class AdminApiContractTest extends EmbeddedPostgresSupport {
     private static final String URL = createDatabase("pandora_admin_api_test");
-    private static final String PASSWORD = "test-initial-pass";
+    private static final String PASSWORD = "Test!Initial123";
     @DynamicPropertySource static void database(DynamicPropertyRegistry r) {
         r.add("app.log-deadline-job.enabled", () -> "false");
         r.add("spring.datasource.url", () -> URL);
@@ -35,6 +36,7 @@ class AdminApiContractTest extends EmbeddedPostgresSupport {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired PasswordEncoder passwords;
+    @Autowired PasswordService passwordService;
     private long admin, company, department, otherDepartment, team, otherTeam;
     private String token;
 
@@ -57,7 +59,7 @@ class AdminApiContractTest extends EmbeddedPostgresSupport {
         body.put("gender", "女"); body.put("idNumber", "110101200001010010");
         long id = ok(post("/api/users"), body).path("data").path("id").asLong();
         String hash = jdbc.queryForObject("SELECT password_hash FROM users WHERE id=?", String.class, id);
-        assertThat(hash).isNotEqualTo(PASSWORD); assertThat(passwords.matches(PASSWORD, hash)).isTrue();
+        assertThat(hash).isNotEqualTo(PASSWORD); assertThat(passwordService.matches(PASSWORD, hash)).isTrue();
         JsonNode profile = ok(get("/api/users/" + id), null).path("data");
         assertThat(profile.path("username").asText()).isEqualTo("custom_account");
         assertThat(profile.path("phone").asText()).isEqualTo("13000000001");
@@ -135,17 +137,25 @@ class AdminApiContractTest extends EmbeddedPostgresSupport {
     @Test void resetsPasswordAndRevokesAccessAndRefreshSessions() throws Exception {
         long id = ok(post("/api/users"),user("reset_target","EMPLOYEE",department,team)).path("data").path("id").asLong();
         JsonNode session = login("reset_target",PASSWORD).path("data");
-        ok(put("/api/users/"+id+"/password"),Map.of("password","replacement-pass"));
+        assertStatus(put("/api/users/"+id+"/password"),Map.of("password","replacement-pass"),token,400,40001);
+        ok(put("/api/users/"+id+"/password"),Map.of("password","Replacement!Pass123"));
         assertStatus(get("/api/auth/me"),null,session.path("accessToken").asText(),401,40102);
         assertStatus(post("/api/auth/refresh"),Map.of("refreshToken",session.path("refreshToken").asText()),null,401,40102);
         assertThat(login("reset_target",PASSWORD).path("code").asInt()).isEqualTo(40101);
-        assertThat(login("reset_target","replacement-pass").path("code").asInt()).isZero();
+        assertThat(login("reset_target","Replacement!Pass123").path("code").asInt()).isZero();
         assertStatus(put("/api/users/"+id+"/password"),Map.of("password","密".repeat(25)),token,400,40001);
     }
 
     @Test void disablesImmediatelyAndDoesNotResurrectOldTokensOnReenable() throws Exception {
         long id = ok(post("/api/users"),user("status_target","EMPLOYEE",department,team)).path("data").path("id").asLong();
+        long recipient = ok(post("/api/users"),user("status_recipient","EMPLOYEE",department,team)).path("data").path("id").asLong();
         String old = login("status_target",PASSWORD).path("data").path("accessToken").asText();
+        assertStatus(patch("/api/users/"+id+"/status"),Map.of("status",0),token,409,40909);
+        long handover = ok(post("/api/users/"+id+"/handover"),Map.of("recipientId",recipient))
+                .path("data").path("id").asLong();
+        String recipientToken = login("status_recipient",PASSWORD).path("data").path("accessToken").asText();
+        MvcResult confirmed=request(post("/api/employee-handovers/"+handover+"/confirm"),Map.of(),recipientToken);
+        assertThat(confirmed.getResponse().getStatus()).isEqualTo(200);
         ok(patch("/api/users/"+id+"/status"),Map.of("status",0));
         assertStatus(get("/api/auth/me"),null,old,401,40104);
         assertThat(login("status_target",PASSWORD).path("code").asInt()).isEqualTo(40104);

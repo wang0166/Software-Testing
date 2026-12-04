@@ -502,7 +502,7 @@ public class TaskService {
                     currentUser.id(), requestId);
             ChangeRequestViewDto approved = requireChangeRequest(requestId);
             if ("DELETE".equals(created.action())) {
-                jdbcTemplate.update("DELETE FROM tasks WHERE id = ?", created.taskId());
+                deleteTaskWithHandovers(created.taskId());
                 auditTrail.success("删除任务", "TASK", created.taskId(), AuditTrail.SYSTEM,
                         "创始人变更自动通过，删除任务 #" + created.taskId(), List.of());
             } else {
@@ -553,7 +553,8 @@ public class TaskService {
                             + "reviewed_at = now(), updated_at = now() WHERE id = ? AND status = 'PENDING'",
                     currentUser.id(), trim(request == null ? null : request.comment()), requestId);
             ChangeRequestViewDto approved = requireChangeRequest(requestId);
-            jdbcTemplate.update("DELETE FROM tasks WHERE id = ?", existing.taskId());
+            // 交接记录引用任务接收记录且使用 RESTRICT；审批删除任务时先清理该任务的交接记录。
+            deleteTaskWithHandovers(existing.taskId());
             auditTrail.success("通过删除申请", "TASK", requestId, AuditTrail.USER,
                     "通过删除申请 #" + requestId + "，任务 #" + existing.taskId(),
                     List.of(new AuditChangeDto("status", "PENDING", "APPROVED")));
@@ -603,7 +604,7 @@ public class TaskService {
             throw new BusinessException(ErrorCode.NOT_SENDER);
         }
         if ("DELETE".equals(request.action())) {
-            jdbcTemplate.update("DELETE FROM tasks WHERE id = ?", request.taskId());
+            deleteTaskWithHandovers(request.taskId());
             return;
         }
 
@@ -631,6 +632,16 @@ public class TaskService {
                         + "AND a.execution_status = 'NOT_STARTED' AND a.review_status = 'NONE' "
                         + "AND NOT EXISTS (SELECT 1 FROM task_progress_updates p WHERE p.assignment_id = a.id)",
                 args.toArray());
+    }
+
+    private void deleteTaskWithHandovers(Long taskId) {
+        Boolean hasHistory = jdbcTemplate.queryForObject("SELECT EXISTS(SELECT 1 FROM task_handovers h "
+                + "JOIN task_assignments a ON a.id=h.original_assignment_id WHERE a.task_id=?)",
+                Boolean.class, taskId);
+        if (Boolean.TRUE.equals(hasHistory)) {
+            throw new BusinessException(ErrorCode.DATA_CONFLICT, "任务存在交接记录，不能删除历史");
+        }
+        jdbcTemplate.update("DELETE FROM tasks WHERE id = ?", taskId);
     }
 
     private TaskRef requireTaskRef(Long taskId) {
@@ -831,9 +842,12 @@ public class TaskService {
                         + "t.urgency, t.task_type, a.execution_status, a.review_status, s.id AS sender_id, "
                         + "s.real_name AS sender_name, a.updated_at, latest.progress_percent, "
                         + "latest.note AS progress_note, latest.created_at AS progress_updated_at, "
-                        + "CASE WHEN latest.execution_status = 'BLOCKED' THEN 1 ELSE 0 END AS open_issue_count "
+                        + "CASE WHEN latest.execution_status = 'BLOCKED' THEN 1 ELSE 0 END AS open_issue_count, "
+                        + "h.id AS handover_id, old.real_name AS handover_from_name "
                         + "FROM task_assignments a JOIN tasks t ON t.id = a.task_id "
                         + "JOIN users s ON s.id = t.sender_id "
+                        + "LEFT JOIN task_handovers h ON h.new_assignment_id=a.id "
+                        + "LEFT JOIN users old ON old.id=h.original_user_id "
                         + "LEFT JOIN LATERAL (SELECT pu.execution_status, pu.progress_percent, pu.note, pu.created_at "
                         + "FROM task_progress_updates pu WHERE pu.assignment_id = a.id "
                         + "ORDER BY pu.created_at DESC, pu.id DESC LIMIT 1) latest ON true" + where
@@ -854,7 +868,8 @@ public class TaskService {
                         rs.getObject("progress_percent", Integer.class),
                         rs.getString("progress_note"),
                         rs.getObject("progress_updated_at", OffsetDateTime.class),
-                        rs.getInt("open_issue_count")),
+                        rs.getInt("open_issue_count"),
+                        rs.getObject("handover_id", Long.class), rs.getString("handover_from_name")),
                 pageArgs.toArray());
 
         return new PageResult<>(total == null ? 0 : total, pageQuery.page(), pageQuery.size(), items);

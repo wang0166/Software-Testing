@@ -1,6 +1,8 @@
 package com.pandora.log.service;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -9,6 +11,7 @@ import java.util.Set;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import com.pandora.log.common.BusinessException;
 import com.pandora.log.common.CurrentUser;
@@ -18,6 +21,7 @@ import com.pandora.log.common.PageResult;
 import com.pandora.log.dto.CrmDtos.ActivityDto;
 import com.pandora.log.dto.CrmDtos.CreateEmployeeArchiveRequest;
 import com.pandora.log.dto.CrmDtos.EmployeeArchiveDto;
+import com.pandora.log.dto.CrmDtos.ContractFileDto;
 import com.pandora.log.security.CurrentUserContext;
 import com.pandora.log.service.CrmService.Scope;
 
@@ -45,8 +49,9 @@ public class HrService {
         StringBuilder where = new StringBuilder(" WHERE u.role_code<>'ADMIN' AND ").append(scope.sql());
         List<Object> args = new ArrayList<>(scope.args());
         if (keyword != null && !keyword.isBlank()) {
-            where.append(" AND (u.real_name ILIKE ? OR u.username ILIKE ? OR COALESCE(p.duty,'') ILIKE ?)");
+            where.append(" AND (u.real_name ILIKE ? OR u.username ILIKE ? OR COALESCE(p.duty,'') ILIKE ? OR COALESCE(d.name,'') ILIKE ?)");
             String pattern = "%" + keyword.trim() + "%";
+            args.add(pattern);
             args.add(pattern);
             args.add(pattern);
             args.add(pattern);
@@ -120,6 +125,90 @@ public class HrService {
         String marks = String.join(",", Collections.nCopies(ids.size(), "?"));
         return crm.loadActivities("a.id IN (" + marks + ")", ids.toArray());
     }
+
+    public PageResult<ContractFileDto> contracts(Long employeeId, Integer page, Integer size) {
+        CurrentUser user = require("hr:contract:read");
+        requireEmployee(employeeId, user);
+        PageQuery pq = PageQuery.of(page, size);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM hr_contract_files WHERE employee_id=?",
+                Long.class, employeeId);
+        List<ContractFileDto> items = jdbc.query("SELECT id,file_name,uploaded_at,archive_status FROM hr_contract_files " +
+                        "WHERE employee_id=? ORDER BY uploaded_at DESC,id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> contractDto(employeeId, rs.getLong("id"), rs.getString("file_name"),
+                        rs.getObject("uploaded_at", OffsetDateTime.class), rs.getString("archive_status")),
+                employeeId, pq.size(), pq.offset());
+        return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
+    }
+
+    @Transactional
+    public ContractFileDto uploadContract(Long employeeId, MultipartFile file) {
+        CurrentUser user = require("hr:write");
+        if (!user.hasPermission("hr:contract:read")) throw new BusinessException(ErrorCode.FORBIDDEN);
+        requireEmployee(employeeId, user);
+        if (file == null || file.isEmpty() || file.getSize() > 15L * 1024 * 1024) invalid("合同文件不能为空且不能超过15MB");
+        String filename = file.getOriginalFilename();
+        filename = filename == null ? "" : filename.replace('\\', '/');
+        filename = filename.substring(filename.lastIndexOf('/') + 1);
+        if (filename.isBlank() || filename.length() > 255 || filename.chars().anyMatch(c -> c < 32)) invalid("文件名非法");
+        String ext = filename.substring(filename.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT);
+        String mime = switch (ext) {
+            case "pdf" -> "application/pdf";
+            case "doc" -> "application/msword";
+            case "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+            case "jpg", "jpeg" -> "image/jpeg";
+            case "png" -> "image/png";
+            default -> null;
+        };
+        if (mime == null) invalid("仅支持 PDF、DOC、DOCX、JPG、JPEG、PNG");
+        byte[] bytes;
+        try { bytes = file.getBytes(); } catch (IOException ex) { throw new BusinessException(ErrorCode.VALIDATION_FAILED, "文件读取失败"); }
+        if (bytes.length == 0 || bytes.length > 15L * 1024 * 1024) invalid("合同文件不能为空且不能超过15MB");
+        // Validate signatures; client-supplied MIME and extension alone are untrusted.
+        boolean signature = switch (ext) {
+            case "pdf" -> starts(bytes, new byte[]{'%', 'P', 'D', 'F', '-'});
+            case "doc" -> starts(bytes, new byte[]{(byte)0xD0,(byte)0xCF,0x11,(byte)0xE0});
+            case "docx" -> starts(bytes, new byte[]{'P','K',3,4});
+            case "jpg", "jpeg" -> starts(bytes, new byte[]{(byte)0xFF,(byte)0xD8,(byte)0xFF});
+            case "png" -> starts(bytes, new byte[]{(byte)0x89,'P','N','G',13,10,26,10});
+            default -> false;
+        };
+        if (!signature) invalid("文件内容与格式不匹配");
+        Long id = jdbc.queryForObject("INSERT INTO hr_contract_files(employee_id,file_name,content_type," +
+                        "content,uploaded_by) VALUES (?,?,?,?,?) RETURNING id", Long.class,
+                employeeId, filename, mime, bytes, user.id());
+        jdbc.update("INSERT INTO hr_employee_profiles(user_id,contract_archive_status,updated_by) " +
+                "VALUES (?,'ARCHIVED',?) ON CONFLICT(user_id) DO UPDATE SET " +
+                "contract_archive_status='ARCHIVED',updated_by=EXCLUDED.updated_by,updated_at=now()",
+                employeeId, user.id());
+        audit.success("归档员工合同", "HR_EMPLOYEE", employeeId, AuditTrail.USER, "上传合同材料", List.of());
+        return jdbc.queryForObject("SELECT id,file_name,uploaded_at,archive_status FROM hr_contract_files WHERE id=?",
+                (rs, i) -> contractDto(employeeId, rs.getLong("id"), rs.getString("file_name"),
+                        rs.getObject("uploaded_at", OffsetDateTime.class), rs.getString("archive_status")), id);
+    }
+
+    public ContractContent contractContent(Long employeeId, Long fileId) {
+        CurrentUser user = require("hr:contract:read");
+        requireEmployee(employeeId, user);
+        List<ContractContent> rows = jdbc.query("SELECT content_type,content FROM hr_contract_files " +
+                        "WHERE id=? AND employee_id=?",
+                (rs, i) -> new ContractContent(rs.getString(1), rs.getBytes(2)), fileId, employeeId);
+        if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
+        return rows.get(0);
+    }
+
+    private ContractFileDto contractDto(Long employeeId, Long id, String name,
+            OffsetDateTime uploadedAt, String status) {
+        return new ContractFileDto(id, name, uploadedAt, status,
+                "/api/hr/employees/" + employeeId + "/contracts/" + id + "/content");
+    }
+
+    private static boolean starts(byte[] bytes, byte[] prefix) {
+        if (bytes.length < prefix.length) return false;
+        for (int i = 0; i < prefix.length; i++) if (bytes[i] != prefix[i]) return false;
+        return true;
+    }
+
+    public record ContractContent(String contentType, byte[] bytes) {}
 
     private EmployeeArchiveDto requireEmployee(Long id, CurrentUser user) {
         Scope scope = employeeScope(user, "u");

@@ -13,10 +13,10 @@ type MatterField = keyof typeof emptyDraft;
 const fieldOrder: MatterField[] = ['title', 'content', 'startDate', 'startHour', 'deadline', 'deadlineHour', 'sortOrder'];
 
 export function Matters() {
-  const list = useAsync(() => api.listMatters(1, MATTER_LIMIT));
-  const items = list.data?.items.slice(0, MATTER_LIMIT) ?? [];
-  // 列表只展示前 10 条，新建仍按接口返回的总数判断。
-  const atLimit = (list.data?.total ?? 0) >= MATTER_LIMIT;
+  const list = useAsync(() => api.listMatters(1, MATTER_LIMIT), []);
+  const total = list.data?.total ?? 0;
+  const atLimit = total >= MATTER_LIMIT;
+  const visibleMatters = list.data?.items.slice(0, MATTER_LIMIT) ?? [];
   const [dialog, setDialog] = useState(false);
   const [editing, setEditing] = useState<CompanyMatter | null>(null);
   const [draft, setDraft] = useState(emptyDraft);
@@ -75,13 +75,13 @@ export function Matters() {
   return <div>
     <div className="pd-hero"><div><h2>事件纪</h2><p>记录公司重要事件，明确开始时间与截止时间</p></div></div>
     {list.loading ? <Skeleton rows={3} /> : list.error ? <div className="pd-card" role="alert"><p className="pd-err">{list.error}</p><button className="pd-btn" onClick={list.reload}>重试</button></div> : <div className="pd-card pd-matters-list">
-      <div className="pd-card-head"><h3 className="pd-sub">事件清单 <span className="pd-count">{items.length} / {MATTER_LIMIT} 条</span></h3><div className="pd-actions"><button className="pd-btn" onClick={list.reload}>刷新</button><button className="pd-btn primary" disabled={!canWrite || atLimit} onClick={() => open(null)}>新建事件</button></div></div>
-      {atLimit && <p role="status" className="pd-hint">已达到新建上限，可编辑列表中的事件。</p>}
+      <div className="pd-card-head"><h3 className="pd-sub">事件清单 <span className="pd-count">{visibleMatters.length} / {MATTER_LIMIT} 条</span></h3><div className="pd-actions"><button className="pd-btn" onClick={list.reload}>刷新</button><button className="pd-btn primary" disabled={!canWrite || atLimit} onClick={() => open(null)}>新建事件</button></div></div>
+      {atLimit && <p role="status" className="pd-hint">{MATTER_LIMIT_MESSAGE}。可编辑已有事件。</p>}
       {!canWrite && <p role="status" className="pd-hint">当前后端仅支持查询，尚未提供事件维护及起止时间支持；本页只读，缺失时间显示“未设置”。</p>}
-      {items.map((m, index) => <article className="pd-tree-node" key={m.id}>
+      {visibleMatters.map((m, index) => <article className="pd-tree-node" key={m.id}>
         <span className="pd-matter-order" title="序号">{index + 1}</span><div className="pd-matter-body"><h3>{m.title}</h3><p className="pd-matter-content">{m.content}</p><p className="pd-matter-dates"><span>开始：{formatMatterTime(m.startDate)}</span><span aria-hidden="true">至</span><span>截止：{formatMatterTime(m.deadline)}</span></p></div><button className="pd-btn quiet" disabled={!canWrite} onClick={() => open(m)}>编辑</button>
       </article>)}
-      {items.length === 0 && <Empty title="暂无事件" />}
+      {list.data?.total === 0 && <Empty title="暂无事件" />}
     </div>}
     {dialog && <Modal title={(editing ? '编辑' : '新建') + (isMock() ? '演示事件' : '事件')} onClose={() => !pending.current && setDialog(false)} footer={<><button className="pd-btn" disabled={busy} onClick={() => setDialog(false)}>取消</button><button className="pd-btn primary" type="submit" form="matter-form" disabled={busy || (!editing && atLimit)}>{busy ? '保存中…' : '保存'}</button></>}>
       <form id="matter-form" noValidate onSubmit={e => { e.preventDefault(); save(); }}>

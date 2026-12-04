@@ -1,6 +1,7 @@
 package com.pandora.log.service;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -27,6 +28,11 @@ import com.pandora.log.dto.CrmDtos.CreateActivityRequest;
 import com.pandora.log.dto.CrmDtos.CreateCustomerRequest;
 import com.pandora.log.dto.CrmDtos.CustomerDto;
 import com.pandora.log.dto.CrmDtos.RevenueSummaryDto;
+import com.pandora.log.dto.CrmDtos.MallOrderDto;
+import com.pandora.log.dto.CrmDtos.TicketPassDto;
+import com.pandora.log.dto.CrmDtos.TicketUseDto;
+import com.pandora.log.dto.CrmDtos.BenefitRedemptionDto;
+import com.pandora.log.dto.CrmDtos.RedeemBenefitRequest;
 import com.pandora.log.security.CurrentUserContext;
 
 @Service
@@ -60,10 +66,11 @@ public class CrmService {
         StringBuilder where = new StringBuilder(" WHERE ").append(scope.sql());
         List<Object> args = new ArrayList<>(scope.args());
         if (keyword != null && !keyword.isBlank()) {
-            where.append(" AND (c.name ILIKE ? OR CAST(c.id AS TEXT)=? OR c.remark ILIKE ?)");
+            where.append(" AND (c.name ILIKE ? OR CAST(c.id AS TEXT)=? OR c.remark ILIKE ? OR c.member_tier ILIKE ?)");
             String pattern = "%" + keyword.trim() + "%";
             args.add(pattern);
             args.add(keyword.trim());
+            args.add(pattern);
             args.add(pattern);
         }
         if (category != null && !category.isBlank()) {
@@ -73,8 +80,11 @@ public class CrmService {
             args.add(value);
         }
         if (business != null && !business.isBlank()) {
-            where.append(" AND c.business=?");
-            args.add(business.trim());
+            String selected=business.trim();
+            String code=businessCode(selected);
+            where.append(code.equals(selected) ? " AND c.business=?" : " AND c.business IN (?,?)");
+            args.add(selected);
+            if (!code.equals(selected)) args.add(code);
         }
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM crm_customers c" + where,
                 Long.class, args.toArray());
@@ -99,6 +109,7 @@ public class CrmService {
         String tier = optional(request.memberTier(), 64, "普通客户");
         String remark = optional(request.remark(), 1000, "");
         String maskedContact = optional(request.maskedContact(), 100, "");
+        validateLinks(request.linkedMallMemberId(), request.linkedTicketCardId());
 
         boolean mayAssign = "FOUNDER".equals(user.roleCode()) || user.hasPermission("crm:all:read");
         Long ownerId = mayAssign && request.ownerId() != null ? request.ownerId() : user.id();
@@ -123,6 +134,87 @@ public class CrmService {
         return requireVisibleCustomer(id, user);
     }
 
+    @Transactional
+    public CustomerDto updateCustomer(Long customerId, CreateCustomerRequest request) {
+        CurrentUser user = require("crm:write");
+        CustomerDto existing = requireVisibleCustomer(customerId, user);
+        if (request == null) invalid("客户资料不能为空");
+        String category = upper(request.category());
+        if (!CATEGORIES.contains(category)) invalid("category 非法");
+        String name = required(request.name(), 200, "客户名称");
+        String business = required(request.business(), 64, "业务类型");
+        String tier = optional(request.memberTier(), 64, "普通客户");
+        String contact = optional(request.maskedContact(), 100, "");
+        String remark = optional(request.remark(), 1000, "");
+        validateLinks(request.linkedMallMemberId(), request.linkedTicketCardId());
+        boolean mayAssign = "FOUNDER".equals(user.roleCode()) || user.hasPermission("crm:all:read");
+        Long ownerId = mayAssign && request.ownerId() != null ? request.ownerId() : existing.ownerId();
+        requireActiveUser(ownerId);
+        Long departmentId = mayAssign && request.departmentId() != null ? request.departmentId() : existing.departmentId();
+        Long teamId = mayAssign && request.teamId() != null ? request.teamId() : existing.teamId();
+        validateOrganization(departmentId, teamId);
+        boolean sensitive = request.sensitive() == null ? existing.sensitive() : request.sensitive();
+        if (sensitive && !user.hasPermission("crm:sensitive:read")) throw new BusinessException(ErrorCode.FORBIDDEN);
+        jdbc.update("UPDATE crm_customers SET name=?,category=?,business=?,member_tier=?,member_expires_at=?," +
+                        "masked_contact=?,remark=?,linked_mall_member_id=?,linked_ticket_card_id=?," +
+                        "owner_id=?,department_id=?,team_id=?,sensitive=?,updated_at=now() WHERE id=?",
+                name, category, business, tier, request.memberExpiresAt(), contact, remark,
+                blank(request.linkedMallMemberId()), blank(request.linkedTicketCardId()), ownerId,
+                departmentId, teamId, sensitive, customerId);
+        audit.success("编辑客户", "CRM_CUSTOMER", customerId, AuditTrail.USER, "更新客户档案", List.of());
+        return requireVisibleCustomer(customerId, user);
+    }
+
+    public PageResult<MallOrderDto> mallOrders(Long customerId, Integer page, Integer size) {
+        CustomerDto customer = requireVisibleCustomer(customerId, require("crm:read"));
+        PageQuery pq = PageQuery.of(page, size);
+        String memberId = customer.linkedMallMemberId();
+        if (memberId == null) return new PageResult<>(0, pq.page(), pq.size(), List.of());
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM crm_mall_orders WHERE member_id=?", Long.class, memberId);
+        List<MallOrderDto> items = jdbc.query("SELECT order_number,product_summary,amount_fen,ordered_at,status " +
+                        "FROM crm_mall_orders WHERE member_id=? ORDER BY ordered_at DESC,id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> new MallOrderDto(rs.getString(1), rs.getString(2), rs.getLong(3),
+                        rs.getObject(4, OffsetDateTime.class), rs.getString(5)), memberId, pq.size(), pq.offset());
+        return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
+    }
+
+    public TicketPassDto ticketPass(Long customerId) {
+        CustomerDto customer = requireVisibleCustomer(customerId, require("crm:read"));
+        if (customer.linkedTicketCardId() == null) return null;
+        List<TicketPassDto> cards = jdbc.query("SELECT card_id,tier,valid_from,valid_until,total_count,used_count " +
+                        "FROM crm_ticket_passes WHERE card_id=?",
+                (rs, i) -> new TicketPassDto(rs.getString(1), rs.getString(2),
+                        rs.getObject(3, LocalDate.class), rs.getObject(4, LocalDate.class),
+                        rs.getInt(5), rs.getInt(6), rs.getInt(5) - rs.getInt(6), List.of()),
+                customer.linkedTicketCardId());
+        if (cards.isEmpty()) return null;
+        TicketPassDto card = cards.get(0);
+        List<TicketUseDto> history = jdbc.query("SELECT id,event_name,used_at,activity_id " +
+                        "FROM crm_ticket_pass_uses WHERE card_id=? ORDER BY used_at DESC,id DESC",
+                (rs, i) -> new TicketUseDto(rs.getLong(1), rs.getString(2),
+                        rs.getObject(3, OffsetDateTime.class), nullableLong(rs, "activity_id")), card.cardId());
+        return new TicketPassDto(card.cardId(), card.tier(), card.validFrom(), card.validUntil(),
+                card.totalCount(), card.usedCount(), card.remainingCount(), history);
+    }
+
+    public PageResult<BenefitRedemptionDto> redemptions(Long customerId, Integer page, Integer size) {
+        requireVisibleCustomer(customerId, require("crm:read"));
+        PageQuery pq = PageQuery.of(page, size);
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM crm_benefit_redemptions WHERE customer_id=?",
+                Long.class, customerId);
+        List<BenefitRedemptionDto> items = jdbc.query("SELECT r.id,r.benefit_id,b.title,r.redeemed_at," +
+                        "r.operator_id,u.real_name,r.activity_id,a.title AS activity_name,r.note " +
+                        "FROM crm_benefit_redemptions r JOIN crm_benefits b ON b.id=r.benefit_id " +
+                        "JOIN users u ON u.id=r.operator_id LEFT JOIN crm_activities a ON a.id=r.activity_id " +
+                        "WHERE r.customer_id=? ORDER BY r.redeemed_at DESC,r.id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> new BenefitRedemptionDto(rs.getLong("id"), rs.getLong("benefit_id"),
+                        rs.getString("title"), rs.getObject("redeemed_at", OffsetDateTime.class),
+                        rs.getLong("operator_id"), rs.getString("real_name"),
+                        nullableLong(rs, "activity_id"), rs.getString("activity_name"), rs.getString("note")),
+                customerId, pq.size(), pq.offset());
+        return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
+    }
+
     public List<BenefitDto> benefits(Long customerId) {
         CurrentUser user = require("crm:read");
         requireVisibleCustomer(customerId, user);
@@ -132,7 +224,7 @@ public class CrmService {
     }
 
     @Transactional
-    public BenefitDto redeem(Long benefitId) {
+    public BenefitDto redeem(Long benefitId, RedeemBenefitRequest request) {
         CurrentUser user = require("crm:write");
         List<BenefitRow> rows = jdbc.query(
                 "SELECT id,customer_id,total_count,used_count,service_status FROM crm_benefits " +
@@ -142,14 +234,38 @@ public class CrmService {
                 benefitId);
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
         BenefitRow row = rows.get(0);
-        requireVisibleCustomer(row.customerId(), user);
+        CustomerDto customer = requireVisibleCustomer(row.customerId(), user);
         if (row.used() >= row.total() || "CANCELLED".equals(row.status())) {
             throw new BusinessException(ErrorCode.CRM_BENEFIT_EXHAUSTED);
         }
         int used = row.used() + 1;
         String status = used >= row.total() ? "COMPLETED" : "IN_PROGRESS";
+        Long activityId = request == null ? null : request.activityId();
+        String note = optional(request == null ? null : request.note(), 1000, "");
+        String activityTitle = null;
+        if (activityId != null) {
+            List<String> titles = jdbc.queryForList("SELECT title FROM crm_activities WHERE id=? AND customer_id=?",
+                    String.class, activityId, row.customerId());
+            if (titles.isEmpty()) invalid("活动不属于该客户");
+            activityTitle = titles.get(0);
+        }
+        Boolean annualCard = jdbc.queryForObject("SELECT annual_card FROM crm_benefits WHERE id=?", Boolean.class, benefitId);
+        if (Boolean.TRUE.equals(annualCard) && customer.linkedTicketCardId() != null) {
+            int changed = jdbc.update("UPDATE crm_ticket_passes SET used_count=used_count+1 " +
+                    "WHERE card_id=? AND used_count<total_count AND valid_from<=CURRENT_DATE " +
+                    "AND valid_until>=CURRENT_DATE", customer.linkedTicketCardId());
+            if (changed != 1) throw new BusinessException(ErrorCode.CRM_BENEFIT_EXHAUSTED);
+        }
         jdbc.update("UPDATE crm_benefits SET used_count=?,service_status=?,updated_at=now() WHERE id=?",
                 used, status, benefitId);
+        Long redemptionId = jdbc.queryForObject("INSERT INTO crm_benefit_redemptions(" +
+                        "benefit_id,customer_id,operator_id,activity_id,note) VALUES (?,?,?,?,?) RETURNING id",
+                Long.class, benefitId, row.customerId(), user.id(), activityId, note);
+        if (Boolean.TRUE.equals(annualCard) && customer.linkedTicketCardId() != null) {
+            jdbc.update("INSERT INTO crm_ticket_pass_uses(card_id,activity_id,event_name,redemption_id) " +
+                    "VALUES (?,?,?,?)", customer.linkedTicketCardId(), activityId,
+                    activityTitle == null ? "年卡权益核销" : activityTitle, redemptionId);
+        }
         audit.success("核销会员权益", "CRM_BENEFIT", benefitId, AuditTrail.USER,
                 "权益核销成功", List.of());
         return jdbc.queryForObject("SELECT id,customer_id,title,total_count,used_count,service_status " +
@@ -335,6 +451,17 @@ public class CrmService {
                 Boolean.class, teamId, departmentId))) invalid("团队与部门不匹配");
     }
 
+    private void validateLinks(String mallMemberId, String ticketCardId) {
+        if (blank(mallMemberId) != null && !Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM crm_mall_members WHERE member_id=?)", Boolean.class, blank(mallMemberId)))) {
+            invalid("商城会员编号不存在");
+        }
+        if (blank(ticketCardId) != null && !Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS(SELECT 1 FROM crm_ticket_passes WHERE card_id=?)", Boolean.class, blank(ticketCardId)))) {
+            invalid("演出年卡编号不存在");
+        }
+    }
+
     private static Long nullableLong(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
         return rs.getObject(column) == null ? null : rs.getLong(column);
     }
@@ -353,6 +480,19 @@ public class CrmService {
 
     private static String upper(String value) {
         return value == null ? "" : value.trim().toUpperCase();
+    }
+
+    private static String businessCode(String value) {
+        return switch (value) {
+            case "线上商城" -> "MALL";
+            case "演出活动" -> "PERFORMANCE";
+            case "高端私宴" -> "BANQUET";
+            case "企业参访" -> "VISIT";
+            case "线下沙龙" -> "SALON";
+            case "会员服务" -> "SERVICE";
+            case "其他业务" -> "OTHER";
+            default -> value;
+        };
     }
 
     private static String blank(String value) {

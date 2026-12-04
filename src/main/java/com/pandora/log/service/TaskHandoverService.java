@@ -1,7 +1,9 @@
 package com.pandora.log.service;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -106,6 +108,12 @@ public class TaskHandoverService {
         if (!"PENDING".equals(row.status())) {
             throw new BusinessException(ErrorCode.HANDOVER_ALREADY_COMPLETED);
         }
+        LocalDateTime deadline = parseDeadline(request.deadline());
+        if (deadline != null && (!deadline.isAfter(row.startDate())
+                || deadline.getSecond() != 0 || deadline.getNano() != 0)) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                    "交接截止时间必须晚于任务开始时间，且精确到分钟");
+        }
         CandidateScope scope = candidateScope(user, row);
         List<Object> args = new ArrayList<>();
         args.add(request.newAssigneeId());
@@ -134,12 +142,16 @@ public class TaskHandoverService {
         if (row.progressNote() != null && !row.progressNote().isBlank()) {
             progressNote += "；原进度说明：" + row.progressNote();
         }
+        if (progressNote.length() > 1000) progressNote = progressNote.substring(0, 1000);
         jdbc.update("INSERT INTO task_progress_updates(assignment_id,author_id,execution_status,progress_percent,note) " +
                 "VALUES (?,?,?,?,?)", assignmentId, user.id(), row.executionStatus(), progress, progressNote);
+        if (deadline != null) {
+            jdbc.update("UPDATE tasks SET deadline=?,updated_at=now() WHERE id=?",deadline,row.taskId());
+        }
         int changed = jdbc.update("UPDATE task_handovers SET status='COMPLETED',new_assignee_id=?," +
                 "new_assignment_id=?,note=?,deadline=?,completed_by=?,completed_at=now() " +
                 "WHERE id=? AND status='PENDING'", request.newAssigneeId(), assignmentId,
-                request.note().trim(), request.deadline(), user.id(), handoverId);
+                request.note().trim(), deadline, user.id(), handoverId);
         if (changed != 1) throw new BusinessException(ErrorCode.HANDOVER_ALREADY_COMPLETED);
         audit.success("确认任务交接", "TASK_HANDOVER", handoverId, AuditTrail.USER,
                 "任务已交接给新的在职负责人", List.of());
@@ -154,7 +166,7 @@ public class TaskHandoverService {
         args.addAll(Arrays.asList(scope.args()));
         String suffix = lock ? " FOR UPDATE OF h" : "";
         List<HandoverRow> rows = jdbc.query(
-                "SELECT h.id,h.original_user_id,h.original_assignment_id,h.status,t.id AS task_id," +
+                "SELECT h.id,h.original_user_id,h.original_assignment_id,h.status,t.id AS task_id,t.start_date," +
                         "a.execution_status,COALESCE(latest.progress_percent," +
                         "CASE WHEN a.execution_status='COMPLETED' THEN 100 ELSE 0 END) AS progress_percent," +
                         "COALESCE(latest.note,'') AS progress_note,old.department_id,old.team_id " +
@@ -166,7 +178,8 @@ public class TaskHandoverService {
                 (rs, i) -> new HandoverRow(rs.getLong("id"), rs.getLong("original_user_id"),
                         rs.getLong("original_assignment_id"), rs.getString("status"), rs.getLong("task_id"),
                         rs.getString("execution_status"), rs.getInt("progress_percent"),
-                        rs.getString("progress_note"), nullableLong(rs, "department_id"),
+                        rs.getString("progress_note"), rs.getObject("start_date", LocalDateTime.class),
+                        nullableLong(rs, "department_id"),
                         nullableLong(rs, "team_id")), args.toArray());
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.TASK_ACCESS_DENIED);
         return rows.get(0);
@@ -222,12 +235,25 @@ public class TaskHandoverService {
         return rs.getObject(column) == null ? null : rs.getLong(column);
     }
 
+    private static LocalDateTime parseDeadline(String value) {
+        if (value == null || value.isBlank()) return null;
+        String clean = value.trim();
+        try {
+            return clean.length() == 10 ? LocalDate.parse(clean).atTime(23, 59)
+                    : LocalDateTime.parse(clean);
+        } catch (DateTimeParseException exception) {
+            throw new BusinessException(ErrorCode.VALIDATION_FAILED,
+                    "截止日期须为 YYYY-MM-DD 或本地日期时间");
+        }
+    }
+
     private record Scope(String sql, Object[] args) {
     }
     private record CandidateScope(String sql, Object[] args) {
     }
     private record HandoverRow(Long id, Long originalUserId, Long originalAssignmentId, String status,
             Long taskId, String executionStatus, int progressPercent, String progressNote,
+            LocalDateTime startDate,
             Long departmentId, Long teamId) {
     }
 }
