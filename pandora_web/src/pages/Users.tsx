@@ -12,6 +12,7 @@ import { identityError, normalizeIdentity } from '../utils/identity';
 import { Icon } from '../components/Icon';
 import { PasswordField } from '../components/PasswordField';
 import { duplicateUserMessages, generateStrongPassword, nameError, passwordError } from '../utils/userValidation';
+import { UserDetails } from './UserDetails';
 
 const PAGE_SIZE = 10;
 const emptyForm = () => ({ username: '', name: '', password: '', dept: '', team: '', role: '组员', idNumber: '', gender: '', phone: '' });
@@ -276,7 +277,10 @@ function UsersContent() {
         {pwError && <p className="pd-inline-error" role="alert">{pwError}</p>}
       </form>
     </Modal>}
-    {detail && <Modal title="用户详情" onClose={() => setDetail(null)} footer={<div className="pd-detail-actions"><button className="pd-btn" disabled={!!actionBusy} onClick={() => toggleStatus(detail)}>{detail.status === '启用' ? '停用' : '启用'}</button><button className="pd-btn" disabled={!!actionBusy} onClick={() => { setPwTarget(detail); setPwValue(generateStrongPassword()); setPwError(''); pwValidation.reset(); setDetail(null); }}>重置密码</button>{demo && <button className="pd-btn text danger" onClick={() => remove(detail)}>移除</button>}</div>}><UserProfile key={detail.id} user={detail} /></Modal>}
+    {detail && <UserDetails key={detail.id} user={detail} departments={departments.data ?? []} busy={!!actionBusy} demo={demo}
+      onClose={() => setDetail(null)} onToggleStatus={() => toggleStatus(detail)}
+      onResetPassword={() => { setPwTarget(detail); setPwValue(generateStrongPassword()); setPwError(''); pwValidation.reset(); setDetail(null); }}
+      onRemove={() => remove(detail)}><UserProfile user={detail} /></UserDetails>}
   </div>;
 }
 

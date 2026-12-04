@@ -318,11 +318,12 @@ export const api = {
     const managers = demoUserRows().filter(user => labelToCode(user.role) === 'DEPT_MANAGER');
     return mockDepartments.map(unit => ({ ...unit, managerId: managers.find(manager => manager.departmentId === unit.id)?.id ?? null }));
   },
-  async listCompanies(): Promise<{ id: string; name: string }[]> {
+  async listCompanies(): Promise<{ id: string; name: string; founderId?: string }[]> {
     requireCapability('organization');
     if (useMock()) return [{ id: '1', name: 'Pandora' }];
-    return toItems<{ id: number | string; name: string }>(await request('/companies'))
-      .map(company => ({ id: String(company.id), name: company.name }));
+    return toItems<{ id: number | string; name: string; founderId?: number | string | null }>(await request('/companies'))
+      .map(company => ({ id: String(company.id), name: company.name,
+        ...(company.founderId == null ? {} : { founderId: String(company.founderId) }) }));
   },
   async listTeams(): Promise<OrgUnit[]> {
     requireCapability('organization');

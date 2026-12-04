@@ -29,6 +29,6 @@ export function PasswordField({ id, label, value, onChange, onBlur, error }: {
       <button className="pd-btn" type="button" onClick={() => { onChange(generateStrongPassword()); setVisible(false); }}>{value ? '重新生成强密码' : '生成强密码'}</button>
       <button className="pd-btn text" type="button" disabled={!!passwordError(value)} onClick={copy}>复制密码</button>
     </div>
-    <p id={`${id}-hint`} className="pd-field-hint">至少 12 位，包含大小写字母、数字和符号。请通过安全渠道交付。</p>
+    <p id={`${id}-hint`} className="pd-field-hint">密码至少 12 个字符，最多 128 位，须包含大小写英文字母、数字和英文符号。请通过安全渠道交付。</p>
   </div>;
 }

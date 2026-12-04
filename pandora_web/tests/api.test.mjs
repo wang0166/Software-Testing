@@ -6,9 +6,9 @@ import { createDebugBackend } from './debug-fixture.mjs';
 
 // 将浏览器模块打包为独立测试入口，不依赖新增测试框架。
 const outfile = resolve('dist/tests/api-bundle.mjs');
-await build({ stdin: { contents: "export * from './src/api/client'; export * from './src/api/http'; export * from './src/api/capabilities'; export * from './src/api/debug'; export * from './src/api/debugAutomation'; export * from './src/utils/matterTime'; export * from './src/utils/identity'; export { nameError } from './src/utils/userValidation';", resolveDir: process.cwd() },
+await build({ stdin: { contents: "export * from './src/api/client'; export * from './src/api/http'; export * from './src/api/capabilities'; export * from './src/api/debug'; export * from './src/api/debugAutomation'; export * from './src/utils/matterTime'; export * from './src/utils/identity'; export { nameError, passwordError, generateStrongPassword } from './src/utils/userValidation';", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'esm', outfile, define: { 'import.meta.env': '{"DEV":true,"VITE_API_BASE":"/api","VITE_USE_MOCK":"false"}' } });
-const { api, request, requestPage, setTokens, getToken, setMockMode, supports, BACKEND_CAPABILITIES, mockTeams, mockUsers, formatMatterTime, splitMatterTime, nameError, DEBUG_ENDPOINTS, redactDebugData, runAutomaticDebug } = await import(new URL('../dist/tests/api-bundle.mjs', import.meta.url));
+const { api, request, requestPage, setTokens, getToken, setMockMode, supports, BACKEND_CAPABILITIES, mockTeams, mockUsers, formatMatterTime, splitMatterTime, nameError, passwordError, generateStrongPassword, DEBUG_ENDPOINTS, redactDebugData, runAutomaticDebug } = await import(new URL('../dist/tests/api-bundle.mjs', import.meta.url));
 const memory = new Map();
 globalThis.localStorage = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, String(value)), removeItem: key => memory.delete(key) };
 globalThis.window = new EventTarget();
@@ -293,6 +293,29 @@ test('姓名校验拦截夹杂符号、数字或表情的值，允许文字和�
   for (const name of ['&ww', '张&三', '张3', '张😀', '   ', '·张三', '张三-', '张··三', '张\t三']) {
     assert.notEqual(nameError(name), '');
   }
+});
+
+test('密码长度与后端一致，支持超过 72 字节的合规输入和 128 位边界', () => {
+  const prefix = 'Aa1!';
+  assert.equal(passwordError(prefix + 'x'.repeat(8)), '');
+  assert.match(passwordError(prefix + 'x'.repeat(7)), /12/);
+  assert.equal(passwordError(prefix + '汉'.repeat(25)), '');
+  assert.equal(passwordError(prefix + 'x'.repeat(124)), '');
+  assert.match(passwordError(prefix + 'x'.repeat(125)), /128/);
+  assert.equal(passwordError(prefix + '🤝'.repeat(62)), '');
+  assert.match(passwordError(prefix + '🤝'.repeat(63)), /128/);
+});
+
+test('密码拒绝后端规定的空白字符、常见弱密码及缺少英文符号的输入', () => {
+  const strong = 'Aa1!Example9';
+  for (const character of [' ', '\t', '\u2003', '\u2028', '\u0085']) {
+    assert.match(passwordError(strong + character), /空白或控制字符/);
+  }
+  assert.equal(passwordError(strong + '\u00a0'), '');
+  assert.match(passwordError('Password1!@#'), /常见弱密码/);
+  assert.match(passwordError('qW3rTy!!!!!!'), /常见弱密码/);
+  assert.match(passwordError('Aa1Example9。'), /英文特殊符号/);
+  assert.equal(passwordError(generateStrongPassword()), '');
 });
 
 test('达到事件纪上限时重新核对服务端总数，阻止新增但保留原有记录的编辑', async () => {
