@@ -373,13 +373,14 @@ public class TaskService {
         }
         Long total = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM task_dispatch_requests r JOIN users u ON u.id = r.requester_id "
-                        + "WHERE r.status = 'PENDING' AND " + scope.condition(),
+                        + "WHERE r.status = 'PENDING' AND u.status = 'ACTIVE' AND " + scope.condition(),
                 Long.class, scope.args());
         List<Object> args = new ArrayList<>(Arrays.asList(scope.args()));
         args.add(pageQuery.size());
         args.add(pageQuery.offset());
         List<DispatchRequestViewDto> items = queryDispatchRequests(
-                " JOIN users u ON u.id = r.requester_id WHERE r.status = 'PENDING' AND "
+                " JOIN users u ON u.id = r.requester_id WHERE r.status = 'PENDING' "
+                        + "AND u.status = 'ACTIVE' AND "
                         + scope.condition() + " ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?",
                 args.toArray());
         return new PageResult<>(total == null ? 0 : total, pageQuery.page(), pageQuery.size(), items);
@@ -1248,10 +1249,7 @@ public class TaskService {
             return null;
         }
         List<UserRef> rows = jdbcTemplate.query(
-                // A request may remain pending after its applicant is disabled. The review inbox
-                // uses the applicant's organizational role regardless of account status, so the
-                // action must use the same scope or an approver sees a request they cannot handle.
-                "SELECT role_code, department_id, team_id FROM users WHERE id = ?",
+                "SELECT role_code, department_id, team_id FROM users WHERE id = ? AND status = 'ACTIVE'",
                 (rs, index) -> new UserRef(
                         rs.getString("role_code"),
                         rs.getObject("department_id") == null ? null : rs.getLong("department_id"),

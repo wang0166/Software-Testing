@@ -342,7 +342,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(ok(get("/api/tasks/received"),employee,null).path("items").size()).isEqualTo(1);
     }
 
-    @Test void pendingDispatchCanBeReviewedAfterApplicantIsDisabled() throws Exception {
+    @Test void disabledApplicantsPendingDispatchIsHiddenFromReviewers() throws Exception {
         JsonNode request=ok(post("/api/tasks/dispatch-requests"),leader,Map.of(
                 "name","离职前的派发申请","details","待上级审核","startDate","2026-10-29T09:30:00",
                 "deadline","2026-10-29T17:45:00","urgency","NOT_URGENT","taskType","GENERAL",
@@ -351,11 +351,19 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         jdbc.update("UPDATE users SET status='DISABLED' WHERE id=?",leaderId);
 
         assertThat(ok(get("/api/tasks/dispatch-requests/reviewable"),manager,null)
+                .path("total").asInt()).isZero();
+        assertThat(ok(get("/api/tasks/dispatch-requests/inbox"),manager,null)
+                .path("items").size()).isZero();
+        response(post("/api/tasks/dispatch-requests/"+requestId+"/review"),manager,
+                Map.of("result","APPROVED"),403);
+        assertThat(jdbc.queryForObject("SELECT status FROM task_dispatch_requests WHERE id=?",
+                String.class,requestId)).isEqualTo("PENDING");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM tasks WHERE sender_id=?",
+                Long.class,leaderId)).isZero();
+
+        jdbc.update("UPDATE users SET status='ACTIVE' WHERE id=?",leaderId);
+        assertThat(ok(get("/api/tasks/dispatch-requests/reviewable"),manager,null)
                 .path("items").get(0).path("requestId").asLong()).isEqualTo(requestId);
-        JsonNode approved=ok(post("/api/tasks/dispatch-requests/"+requestId+"/review"),manager,
-                Map.of("result","APPROVED"));
-        assertThat(approved.path("status").asText()).isEqualTo("APPROVED");
-        assertThat(approved.path("taskId").asLong()).isPositive();
     }
 
     @Test void departmentManagerCanDispatchToSelfWhenSelectedInMobilePicker() throws Exception {
