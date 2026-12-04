@@ -300,6 +300,8 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 .path("items").get(0).path("status").asText()).isEqualTo("PENDING");
         assertThat(ok(get("/api/tasks/dispatch-requests/reviewable"),manager,null)
                 .path("items").get(0).path("requestId").asLong()).isEqualTo(requestId);
+        assertThat(ok(get("/api/tasks/dispatch-requests/inbox"),manager,null)
+                .path("items").get(0).path("requestId").asLong()).isEqualTo(requestId);
 
         JsonNode approved=ok(post("/api/tasks/dispatch-requests/"+requestId+"/review"),manager,
                 Map.of("result","APPROVED","comment","同意派发"));
