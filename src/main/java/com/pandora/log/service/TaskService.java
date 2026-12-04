@@ -1451,16 +1451,16 @@ public class TaskService {
     }
 
     private RecipientQuery recipientQuery(CurrentUser currentUser) {
-        // 派发范围放宽到全公司：同公司内除本人和管理员外的在职成员均可接收。
+        // 移动端将本人列为可选接收人；同公司在职成员（含本人）均可接收。
         Long companyId = companyIdOf(currentUser);
         if (companyId == null) {
             throw new BusinessException(ErrorCode.CANNOT_DISPATCH);
         }
         return new RecipientQuery(
-                "u.status = 'ACTIVE' AND u.id <> ? AND u.role_code <> 'ADMIN' "
+                "u.status = 'ACTIVE' AND u.role_code <> 'ADMIN' "
                         + "AND (u.department_id IN (SELECT d.id FROM departments d WHERE d.company_id = ?) "
                         + "OR u.id = (SELECT c.founder_id FROM companies c WHERE c.id = ?))",
-                new Object[] { currentUser.id(), companyId, companyId });
+                new Object[] { companyId, companyId });
     }
 
     /** 解析当前用户所属公司；创始人通过企业表反查，其余角色沿部门/团队上溯。 */

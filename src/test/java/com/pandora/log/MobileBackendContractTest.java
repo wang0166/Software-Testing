@@ -315,11 +315,12 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 .path("total").asInt()).isEqualTo(1);
 
         JsonNode recipients=ok(get("/api/tasks/recipients/all"),leader,null);
-        assertThat(recipients.path("items").size()).isEqualTo(3);
-        assertThat(recipients.path("items").get(0).path("id").asLong()).isEqualTo(managerId);
-        assertThat(recipients.path("items").get(0).path("realName").asText()).isEqualTo("manager");
-        assertThat(recipients.path("items").get(1).path("id").asLong()).isEqualTo(employeeId);
-        assertThat(recipients.path("items").get(2).path("id").asLong()).isEqualTo(otherId);
+        assertThat(recipients.path("items").size()).isEqualTo(4);
+        assertThat(recipients.path("items").get(0).path("id").asLong()).isEqualTo(leaderId);
+        assertThat(recipients.path("items").get(1).path("id").asLong()).isEqualTo(managerId);
+        assertThat(recipients.path("items").get(1).path("realName").asText()).isEqualTo("manager");
+        assertThat(recipients.path("items").get(2).path("id").asLong()).isEqualTo(employeeId);
+        assertThat(recipients.path("items").get(3).path("id").asLong()).isEqualTo(otherId);
 
         JsonNode overview=ok(get("/api/tasks/subordinates/overview"),leader,null);
         assertThat(overview.path("total").asInt()).isEqualTo(1);
@@ -339,6 +340,18 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(ok(get("/api/tasks/subordinates/overview"),employee,null).path("total").asInt()).isZero();
         response(get("/api/tasks/recipients/all"),employee,null,403);
         assertThat(ok(get("/api/tasks/received"),employee,null).path("items").size()).isEqualTo(1);
+    }
+
+    @Test void departmentManagerCanDispatchToSelfWhenSelectedInMobilePicker() throws Exception {
+        JsonNode candidates=ok(get("/api/tasks/recipients/all"),manager,null).path("items");
+        assertThat(candidates.findValuesAsText("id")).contains(String.valueOf(managerId));
+        JsonNode result=ok(post("/api/tasks/dispatch-requests"),manager,Map.of(
+                "name","部门工作","details","本人参与执行","startDate","2026-10-29T09:30:00",
+                "deadline","2026-10-29T17:45:00","urgency","NOT_URGENT","taskType","GENERAL",
+                "assigneeIds",List.of(managerId)));
+        assertThat(result.path("status").asText()).isEqualTo("APPROVED");
+        assertThat(ok(get("/api/tasks/received"),manager,null).path("items")
+                .findValuesAsText("taskId")).contains(result.path("taskId").asText());
     }
 
     @Test void progressHistoryAndChangeRequestApprovalWorkOnCloudDatabase() throws Exception {
