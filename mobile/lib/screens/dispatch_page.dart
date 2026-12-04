@@ -32,7 +32,7 @@ class _DispatchPageState extends State<DispatchPage> {
   bool _selectedOnly = false;
   static const taskTypes = [
     'GENERAL', 'DEVELOPMENT', 'PRODUCT', 'TESTING',
-    'OPERATION', 'SALES', 'ADMINISTRATIVE',
+    'OPERATION', 'SALES', 'ADMINISTRATIVE', 'OTHER',
   ];
   @override void initState() {
     super.initState();

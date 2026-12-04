@@ -1,6 +1,7 @@
 package com.pandora.log.dto;
 
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -23,6 +24,19 @@ public final class CrmDtos {
             String linkedMallMemberId, String linkedTicketCardId,
             Long ownerId, Long departmentId, Long teamId, Boolean sensitive) {
     }
+
+    public record MallOrderDto(String orderNumber, String productSummary,
+            long amountFen, OffsetDateTime orderedAt, String status) {}
+    public record TicketUseDto(Long id, String eventName, OffsetDateTime usedAt, Long activityId) {}
+    public record TicketPassDto(String cardId, String tier, LocalDate validFrom,
+            LocalDate validUntil, int totalCount, int usedCount, int remainingCount,
+            List<TicketUseDto> history) {}
+    public record BenefitRedemptionDto(Long id, Long benefitId, String benefitName,
+            OffsetDateTime redeemedAt, Long operatorId, String operatorName,
+            Long activityId, String activityName, String note) {}
+    public record RedeemBenefitRequest(Long activityId, String note) {}
+    public record ContractFileDto(Long id, String fileName, OffsetDateTime uploadedAt,
+            String archiveStatus, String url) {}
 
     public record BenefitDto(
             Long id, Long customerId, String title, int total, int used,

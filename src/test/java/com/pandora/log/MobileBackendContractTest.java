@@ -19,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.*;
 import org.springframework.test.web.servlet.*;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.mock.web.MockMultipartFile;
 import com.fasterxml.jackson.databind.*;
 import com.pandora.log.security.TokenHashService;
 import com.pandora.log.service.LogDeadlineService;
@@ -565,6 +566,52 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         response(post("/api/tasks/change-requests/"+deleteRequest.path("id").asLong()+"/approve"),manager,Map.of(),409);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers WHERE original_assignment_id=?",
                 Long.class,assignment)).isEqualTo(1L);
+    }
+
+    @Test void crmDetailsAndContractFilesUseRealRecordsAndServerPermissions() throws Exception {
+        jdbc.update("INSERT INTO crm_mall_members(member_id) VALUES ('mall-1')");
+        jdbc.update("INSERT INTO crm_mall_orders(member_id,order_number,product_summary,amount_fen,ordered_at,status) " +
+                "VALUES ('mall-1','order-1','商品',1288,now(),'PAID')");
+        jdbc.update("INSERT INTO crm_ticket_passes(card_id,tier,valid_from,valid_until,total_count) " +
+                "VALUES ('card-1','金卡',?, ?,2)", today.minusDays(1), today.plusDays(30));
+        JsonNode customer=ok(post("/api/crm/customers"),manager,Map.of(
+                "name","客户","category","PERSON","business","PERFORMANCE"));
+        long customerId=customer.path("id").asLong();
+        response(put("/api/crm/customers/"+customerId),manager,Map.of(
+                "name","客户","category","PERSON","business","PERFORMANCE",
+                "linkedMallMemberId","fake"),400);
+        JsonNode updated=ok(put("/api/crm/customers/"+customerId),manager,Map.of(
+                "name","客户","category","PERSON","business","PERFORMANCE",
+                "linkedMallMemberId","mall-1","linkedTicketCardId","card-1"));
+        assertThat(updated.path("linkedTicketCardId").asText()).isEqualTo("card-1");
+        assertThat(ok(get("/api/crm/customers/"+customerId+"/mall-orders"),manager,null)
+                .path("items").get(0).path("amountFen").asLong()).isEqualTo(1288);
+        long benefit=jdbc.queryForObject("INSERT INTO crm_benefits(customer_id,title,total_count,annual_card) " +
+                "VALUES (?,'年卡权益',2,true) RETURNING id",Long.class,customerId);
+        ok(post("/api/crm/benefits/"+benefit+"/redeem"),manager,Map.of("note","到场"));
+        assertThat(ok(get("/api/crm/customers/"+customerId+"/ticket-pass"),manager,null)
+                .path("remainingCount").asInt()).isEqualTo(1);
+        assertThat(ok(get("/api/crm/customers/"+customerId+"/benefit-redemptions"),manager,null)
+                .path("items").get(0).path("note").asText()).isEqualTo("到场");
+        response(get("/api/crm/customers/"+customerId+"/mall-orders"),other,null,404);
+
+        MockMultipartFile file=new MockMultipartFile("file","contract.pdf","application/pdf",
+                "%PDF-1.4\ncontract".getBytes(StandardCharsets.UTF_8));
+        var upload=multipart("/api/hr/employees/"+employeeId+"/contracts").file(file)
+                .header("Authorization","Bearer "+manager);
+        assertThat(mvc.perform(upload).andReturn().getResponse().getStatus()).isEqualTo(403);
+        long founderId=jdbc.queryForObject("INSERT INTO users(username,password_hash,real_name,role_code) " +
+                "VALUES ('contract_founder',?,'负责人','FOUNDER') RETURNING id",Long.class,passwords.encode(PASSWORD));
+        String founder=login("contract_founder",PASSWORD).path("accessToken").asText();
+        var good=multipart("/api/hr/employees/"+employeeId+"/contracts").file(file)
+                .header("Authorization","Bearer "+founder);
+        JsonNode uploaded=json.readTree(mvc.perform(good).andReturn().getResponse().getContentAsString()).path("data");
+        assertThat(uploaded.path("archiveStatus").asText()).isEqualTo("ARCHIVED");
+        assertThat(ok(get("/api/hr/employees/"+employeeId+"/contracts"),founder,null)
+                .path("total").asInt()).isEqualTo(1);
+        response(get(uploaded.path("url").asText()),manager,null,403);
+        assertThat(mvc.perform(get(uploaded.path("url").asText()).header("Authorization","Bearer "+founder))
+                .andReturn().getResponse().getContentAsByteArray()).startsWith("%PDF".getBytes(StandardCharsets.UTF_8));
     }
 
     private void at(LocalDateTime time) { instant=time.atZone(ZONE).toInstant(); }
