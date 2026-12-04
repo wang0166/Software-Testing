@@ -342,6 +342,22 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(ok(get("/api/tasks/received"),employee,null).path("items").size()).isEqualTo(1);
     }
 
+    @Test void pendingDispatchCanBeReviewedAfterApplicantIsDisabled() throws Exception {
+        JsonNode request=ok(post("/api/tasks/dispatch-requests"),leader,Map.of(
+                "name","离职前的派发申请","details","待上级审核","startDate","2026-10-29T09:30:00",
+                "deadline","2026-10-29T17:45:00","urgency","NOT_URGENT","taskType","GENERAL",
+                "assigneeIds",List.of(managerId)));
+        long requestId=request.path("requestId").asLong();
+        jdbc.update("UPDATE users SET status='DISABLED' WHERE id=?",leaderId);
+
+        assertThat(ok(get("/api/tasks/dispatch-requests/reviewable"),manager,null)
+                .path("items").get(0).path("requestId").asLong()).isEqualTo(requestId);
+        JsonNode approved=ok(post("/api/tasks/dispatch-requests/"+requestId+"/review"),manager,
+                Map.of("result","APPROVED"));
+        assertThat(approved.path("status").asText()).isEqualTo("APPROVED");
+        assertThat(approved.path("taskId").asLong()).isPositive();
+    }
+
     @Test void departmentManagerCanDispatchToSelfWhenSelectedInMobilePicker() throws Exception {
         JsonNode candidates=ok(get("/api/tasks/recipients/all"),manager,null).path("items");
         assertThat(candidates.findValuesAsText("id")).contains(String.valueOf(managerId));

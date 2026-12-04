@@ -1248,7 +1248,10 @@ public class TaskService {
             return null;
         }
         List<UserRef> rows = jdbcTemplate.query(
-                "SELECT role_code, department_id, team_id FROM users WHERE id = ? AND status = 'ACTIVE'",
+                // A request may remain pending after its applicant is disabled. The review inbox
+                // uses the applicant's organizational role regardless of account status, so the
+                // action must use the same scope or an approver sees a request they cannot handle.
+                "SELECT role_code, department_id, team_id FROM users WHERE id = ?",
                 (rs, index) -> new UserRef(
                         rs.getString("role_code"),
                         rs.getObject("department_id") == null ? null : rs.getLong("department_id"),
