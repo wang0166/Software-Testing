@@ -15,8 +15,6 @@ void main() {
       (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
 
     final app = AppState();
     addTearDown(app.dispose);
@@ -44,7 +42,7 @@ void main() {
     expect(find.byType(CrmCustomersPage), findsOneWidget);
     final selectedTab = find.byKey(const Key('company_tab_semantics_4'));
     expect(
-      tester.getSemantics(selectedTab).hasFlag(SemanticsFlag.isSelected),
+      tester.widget<Semantics>(selectedTab).properties.selected,
       isTrue,
     );
     final beforeOffset =
@@ -60,7 +58,7 @@ void main() {
     expect(find.byType(ViewPage), findsOneWidget);
     expect(find.byType(CrmCustomersPage), findsOneWidget);
     expect(
-      tester.getSemantics(selectedTab).hasFlag(SemanticsFlag.isSelected),
+      tester.widget<Semantics>(selectedTab).properties.selected,
       isTrue,
     );
     final afterOffset =
@@ -99,6 +97,8 @@ void main() {
     await tester.ensureVisible(statsTab);
     await tester.pumpAndSettle();
     await tester.tap(statsTab);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(crmTab);
     await tester.pumpAndSettle();
     await tester.tap(crmTab);
     await tester.pumpAndSettle();

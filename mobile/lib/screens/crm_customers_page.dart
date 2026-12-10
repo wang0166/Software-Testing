@@ -60,7 +60,7 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
 
   Future<void> _create() async {
     final values = await showDialog<Map<String, String>>(
-      context: context, builder: (_) => const CrmCustomerFormDialog());
+      context: context, builder: (_) => CrmCustomerFormDialog(editMembership: CrmAccess.forUser(widget.app.user).editMembership));
     if (values == null || !mounted) {
       return;
     }
@@ -144,7 +144,7 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
             hintText: '搜索名称、编号或会员等级',
             suffixIcon: IconButton(tooltip: '查询', icon: const Icon(Icons.arrow_forward),
               onPressed: () { _keyword = _search.text.trim(); _fetch(reset: true); })))),
-        if (access.editCustomers) ...[
+        if (access.createCustomers) ...[
           const SizedBox(width: 8),
           IconButton.filled(key: const Key('crm_add_customer'),
             tooltip: '新增客户', onPressed: _create,

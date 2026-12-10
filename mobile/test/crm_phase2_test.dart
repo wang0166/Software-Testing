@@ -61,7 +61,7 @@ void main() {
   });
 
   test('权益核销有上限、业务记录保留多名参与人员', () async {
-    final gateway = DemoCrmGateway();
+    final gateway = DemoCrmGateway(clock: () => DateTime(2026, 12, 10));
     final before = (await gateway.benefits(founder, 'C-001')).first;
     expect(before.remaining, 3);
     final updated = await gateway.consumeBenefit(founder, before.id);
@@ -246,7 +246,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('客户 360 档案可编辑会员信息和业务关联编号', (tester) async {
+  testWidgets('客户 360 档案独立编辑页更新原资料，关联编号不能手填', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 820));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final app = AppState();
@@ -264,16 +264,19 @@ void main() {
     await tester.enterText(find.byKey(const Key('crm_customer_name')), '星河会员更新');
     final expiryField = find.byKey(const Key('crm_member_expiry'));
     await tester.ensureVisible(expiryField);
-    await tester.enterText(expiryField, '2027-12-31');
-    final mallField = find.byKey(const Key('crm_mall_member_id'));
-    await tester.ensureVisible(mallField);
-    await tester.enterText(mallField, 'MALL-UPDATED');
+    expect(tester.widget<TextFormField>(expiryField).controller!.text, '2027-08-31');
+    expect(find.byKey(const Key('crm_mall_member_id')), findsNothing);
+    expect(find.byKey(const Key('crm_ticket_card_id')), findsNothing);
     final saveButton = find.byKey(const Key('crm_customer_save'));
     await tester.ensureVisible(saveButton);
     await tester.tap(saveButton);
     await tester.pumpAndSettle();
     expect(find.text('星河会员更新'), findsOneWidget);
-    expect(find.text('商城会员编号：MALL-UPDATED'), findsOneWidget);
+    expect(find.text('商城会员编号：MALL-DEMO-101'), findsOneWidget);
+    final saved = (await app.crmGateway.customers(founder, search: 'C-001')).items.single;
+    expect(saved.name, '星河会员更新');
+    expect(saved.id, 'C-001');
+    expect(saved.memberExpiresAt, '2027-08-31');
     expect(find.text('客户档案已更新'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -290,6 +293,7 @@ void main() {
     await tester.tap(find.byKey(const Key('crm_add_customer')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('crm_customer_name')), '新增长名称客户');
+    await tester.ensureVisible(find.byKey(const Key('crm_customer_remark')));
     await tester.enterText(find.byKey(const Key('crm_customer_remark')), '用于验证弹窗退场生命周期');
     await tester.tap(find.byKey(const Key('crm_customer_save')));
     await tester.pumpAndSettle();
