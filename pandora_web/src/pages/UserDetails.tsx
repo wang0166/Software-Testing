@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { api, type OrgUnit, type UserRow } from '../api/client';
-import { getEmployeeHandover, isHandoverId, startEmployeeHandover } from '../api/employeeHandover';
-import { API_BASE } from '../api/http';
+import { getEmployeeDisableCheck, startEmployeeHandover, type EmployeeDisableCheck } from '../api/employeeHandover';
 import { Modal } from '../components/ui';
 import { labelToCode } from '../constants/roles';
 import { useAsync, useDebounce } from '../hooks/hooks';
@@ -13,7 +12,7 @@ interface UserDetailsProps {
   demo: boolean;
   children: ReactNode;
   onClose: () => void;
-  onToggleStatus: () => void;
+  onToggleStatus: (description?: string) => Promise<void>;
   onResetPassword: () => void;
   onRemove: () => void;
 }
@@ -22,78 +21,82 @@ export function UserDetails({ user, departments, busy, demo, children, onClose, 
   const enabled = user.status === '启用';
   const role = labelToCode(user.role) ?? user.role;
   const supportsHandover = !demo && role !== 'ADMIN' && role !== 'FOUNDER';
-  const requiresHandover = supportsHandover && enabled;
-  const storageKey = 'pandora-web-employee-handover:' + JSON.stringify([API_BASE, api.currentUser(), user.id]);
-  const [reference, setReference] = useState(() => supportsHandover ? readReference(storageKey) : '');
-  const [lookup, setLookup] = useState(reference);
-  const [submitError, setSubmitError] = useState('');
-  const [starting, setStarting] = useState(false);
-  const startPending = useRef(false);
-  const result = useAsync(() => reference ? getEmployeeHandover(reference, user.id) : Promise.resolve(null), [reference, user.id]);
-  const record = result.data?.id === reference ? result.data : null;
-  const verified = !result.loading && !result.error ? record : null;
+  const [result, setResult] = useState<EmployeeDisableCheck | null>(null);
+  const [error, setError] = useState('');
+  const [working, setWorking] = useState<'check' | 'handover' | null>(null);
+  const operationPending = useRef(false);
+  const record = result?.handover;
+  const waiting = record?.status === 'PENDING';
+  const canStart = enabled && !!result && result.pendingTaskCount > 0 && !waiting;
+  const blocked = busy || working !== null;
 
-  useEffect(() => {
-    if (verified) rememberReference(storageKey, verified.id);
-  }, [storageKey, verified]);
-
-  const start = async (recipientId: string) => {
-    if (startPending.current) return;
-    startPending.current = true;
-    setStarting(true);
-    setSubmitError('');
+  const check = async (proceed: boolean) => {
+    if (busy || operationPending.current) return;
+    operationPending.current = true;
+    setWorking('check');
+    setError('');
     try {
-      const handover = await startEmployeeHandover(user.id, recipientId);
-      rememberReference(storageKey, handover.id);
-      setLookup(handover.id);
-      setReference(handover.id);
-    } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : '发起交接失败');
+      const latest = await getEmployeeDisableCheck(user.id);
+      setResult(latest);
+      if (proceed && latest.pendingTaskCount === 0 && latest.handover?.status !== 'PENDING') {
+        const message = latest.handover?.status === 'COMPLETED' ? '任务已完成交接。' : '没有待交接的任务。';
+        await onToggleStatus(`${message}停用后该账号无法登录，历史数据会保留。`);
+      }
+    } catch (failure) {
+      setResult(null);
+      setError(failure instanceof Error ? failure.message : '停用预检失败，请重试');
     } finally {
-      startPending.current = false;
-      setStarting(false);
+      operationPending.current = false;
+      setWorking(null);
     }
   };
 
-  return <Modal title="用户详情" onClose={() => { if (!starting) onClose(); }} footer={<div className="pd-detail-actions">
-    <button className="pd-btn" disabled={busy || starting || (requiresHandover && (!verified || verified.status !== 'COMPLETED'))} onClick={onToggleStatus}>{enabled ? '停用' : '启用'}</button>
-    <button className="pd-btn" disabled={busy || starting} onClick={onResetPassword}>重置密码</button>
-    {demo && <button className="pd-btn text danger" onClick={onRemove}>移除</button>}
+  const start = async (recipient: UserRow) => {
+    if (!canStart || busy || operationPending.current) return;
+    operationPending.current = true;
+    setWorking('handover');
+    setError('');
+    try {
+      const handover = await startEmployeeHandover(user.id, recipient.id);
+      setResult({ pendingTaskCount: result.pendingTaskCount, handover: { ...handover, recipientName: recipient.name } });
+    } catch (failure) {
+      // 发起结果未知时重新查询服务端，避免重复提交交接。
+      setResult(null);
+      setError(failure instanceof Error ? failure.message : '发起交接失败，请重新检查');
+    } finally {
+      operationPending.current = false;
+      setWorking(null);
+    }
+  };
+
+  return <Modal title="用户详情" onClose={blocked ? undefined : onClose} footer={<div className="pd-detail-actions">
+    <button className="pd-btn" disabled={blocked} onClick={() => enabled && supportsHandover ? check(true) : onToggleStatus()}>{enabled ? '停用' : '启用'}</button>
+    {supportsHandover && user.status === '停用' && <button className="pd-btn" disabled={blocked} onClick={() => check(false)}>查看交接记录</button>}
+    <button className="pd-btn" disabled={blocked} onClick={onResetPassword}>重置密码</button>
+    {demo && <button className="pd-btn text danger" disabled={blocked} onClick={onRemove}>移除</button>}
   </div>}>
     {children}
-    {supportsHandover && <fieldset className="pd-form-section" disabled={starting || busy}>
+    {working === 'check' && <p role="status">正在检查待交接任务和交接状态…</p>}
+    {working === 'handover' && <p role="status">正在发起交接…</p>}
+    {error && <p className="pd-inline-error" role="alert">{error}</p>}
+    {result && (record || canStart || !enabled) && <fieldset className="pd-form-section" disabled={blocked}>
       <legend>员工交接</legend>
+      {enabled && <p>待交接任务 {result.pendingTaskCount} 项</p>}
       {record && <div className="pd-row">
-        <span>交接单号 {record.id}</span><span>接收人编号 {record.recipientId}</span>
-        {verified && <strong role="status">{record.status === 'COMPLETED' ? '已完成' : '待确认'}</strong>}
+        <span>接收人：{record.recipientName}</span><strong role="status">{waiting ? '待确认' : '已完成'}</strong>
+        <small className="pd-field-hint">交接单号 {record.id}</small>
       </div>}
-      {reference && <div className="pd-row">
-        <button className="pd-btn" disabled={result.loading} onClick={result.reload}>刷新状态</button>
-        {result.loading && <span role="status">正在查询交接状态…</span>}
-      </div>}
-      {(result.error || submitError) && <p className="pd-inline-error" role="alert">{result.error || submitError}</p>}
-      {!verified && (!reference || result.error) && <>
-        {enabled && <RecipientPicker user={user} departments={departments} onStart={start} />}
-        <form className="pd-row" onSubmit={event => {
-          event.preventDefault();
-          const id = lookup.trim();
-          if (!isHandoverId(id)) return;
-          setSubmitError('');
-          if (id === reference) result.reload();
-          else setReference(id);
-        }}>
-          <input className="pd-input" aria-label="交接单号" placeholder="已有交接单号" inputMode="numeric" value={lookup} onChange={event => setLookup(event.target.value)} />
-          <button className="pd-btn" disabled={!isHandoverId(lookup.trim())} type="submit">查询交接</button>
-        </form>
-      </>}
-      {requiresHandover && verified?.status === 'PENDING' && <p className="pd-field-hint">请接收人在手机端确认，完成后可停用此账号。</p>}
+      {!enabled && !record && <p>暂无交接记录。</p>}
+      {enabled && waiting && <p className="pd-field-hint">请接收人在手机端确认，完成后可停用此账号。</p>}
+      {enabled && record && <button className="pd-btn" onClick={() => check(false)}>刷新状态</button>}
+      {canStart && <RecipientPicker user={user} departments={departments} onStart={start} />}
     </fieldset>}
   </Modal>;
 }
 
 const RECIPIENT_PAGE_SIZE = 20;
 
-function RecipientPicker({ user, departments, onStart }: { user: UserRow; departments: OrgUnit[]; onStart: (id: string) => void }) {
+function RecipientPicker({ user, departments, onStart }: { user: UserRow; departments: OrgUnit[]; onStart: (recipient: UserRow) => void }) {
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(1);
   const [recipientId, setRecipientId] = useState('');
@@ -108,14 +111,15 @@ function RecipientPicker({ user, departments, onStart }: { user: UserRow; depart
     (candidate.id === founderId || (!!candidate.departmentId && companyDepartments.has(candidate.departmentId))) && labelToCode(candidate.role) !== 'ADMIN');
   const loading = users.loading || companies.loading || search !== keyword.trim();
   const error = users.error || companies.error;
-  const canStart = !loading && !error && candidates.some(candidate => candidate.id === recipientId);
+  const recipient = candidates.find(candidate => candidate.id === recipientId);
+  const canStart = !loading && !error && !!recipient;
   const pages = Math.max(1, Math.ceil((users.data?.total ?? 0) / (users.data?.size ?? RECIPIENT_PAGE_SIZE)));
   const changePage = (next: number) => { setRecipientId(''); setPage(next); };
 
   if (!company) return <div className="pd-row"><p className="pd-field-hint">加载到员工的部门和公司归属后可选择接收人。</p><button className="pd-btn" disabled>发起交接</button></div>;
   return <form aria-label="发起员工交接" onSubmit={event => {
     event.preventDefault();
-    if (canStart) onStart(recipientId);
+    if (canStart && recipient) onStart(recipient);
   }}>
     <div className="pd-row">
       <input className="pd-input" aria-label="搜索接收人" placeholder="搜索同公司员工" value={keyword} onChange={event => { setKeyword(event.target.value); changePage(1); }} />
@@ -131,16 +135,4 @@ function RecipientPicker({ user, departments, onStart }: { user: UserRow; depart
     </div>}
     {error && <div className="pd-row" role="alert"><span>{error}</span><button type="button" className="pd-btn" onClick={() => { companies.reload(); users.reload(); }}>重试</button></div>}
   </form>;
-}
-
-function readReference(key: string) {
-  try {
-    const id = localStorage.getItem(key) ?? '';
-    return isHandoverId(id) ? id : '';
-  } catch { return ''; }
-}
-
-function rememberReference(key: string, id: string) {
-  // 浏览器只记录单号，交接状态始终由服务器返回。
-  try { localStorage.setItem(key, id); } catch { /* 可用单号手动查询。 */ }
 }

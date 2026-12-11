@@ -160,7 +160,14 @@ export const api = {
     if (params.teamId) q.set('teamId', params.teamId);
     if (!useMock()) {
       const d = await requestPage<RawUser>('/users?' + q, { cache: 'no-store' });
-      return { ...d, items: d.items.map(mapUser) };
+      const items = d.items.map(mapUser);
+      if (params.departmentId && items.some(user => user.departmentId !== params.departmentId)) {
+        throw new Error('返回的成员部门归属与筛选条件不一致，请核对后端筛选');
+      }
+      if (params.teamId && items.some(user => user.teamId !== params.teamId)) {
+        throw new Error('返回的成员团队归属与筛选条件不一致，请核对后端筛选');
+      }
+      return { ...d, items };
     }
     await sleep();
     const key = (params.keyword ?? '').trim().toLowerCase();
@@ -212,12 +219,7 @@ export const api = {
   },
   async listTeamMembers(teamId: string, params: { keyword?: string; page?: number; size?: number } = {}): Promise<PageData<UserRow>> {
     requireCapability('users');
-    if (!useMock()) {
-      const data = await api.listUsers({ ...params, teamId });
-      // 不将服务器忽略筛选条件的结果当作本团队成员展示。
-      if (data.items.some(user => user.teamId !== teamId)) throw new Error('成员响应的团队归属与所选团队不一致，请核对后端筛选');
-      return data;
-    }
+    if (!useMock()) return api.listUsers({ ...params, teamId });
     await sleep();
     if (!mockTeams.some(team => team.id === teamId)) throw new Error('团队不存在');
     const key = (params.keyword ?? '').trim().toLowerCase();

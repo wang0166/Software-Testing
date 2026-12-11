@@ -1,0 +1,74 @@
+.pd-crm-switch,
+.pd-crm-filters,
+.pd-crm-preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.pd-crm-preview-bar {
+  justify-content: space-between;
+  margin-top: 18px;
+}
+.pd-crm-filters label,
+.pd-crm-preview-bar label {
+  display: grid;
+  gap: 5px;
+  color: var(--sub);
+  font-size: 14px;
+}
+.pd-crm-filters label:first-child { flex: 1 1 210px; }
+.pd-crm-filters label,
+.pd-crm-preview-bar label { min-width: min(100%, 148px); }
+.pd-scroll-x .pd-crm-table { min-width: 570px; }
+.pd-scroll-x .pd-crm-compact-table { min-width: 280px; }
+.pd-crm-table td { vertical-align: top; }
+.pd-crm-row-action { display: block; padding-inline: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
+.pd-crm-table td > .pd-hint { display: block; }
+.pd-crm-status {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 6px;
+  color: #70450c;
+  background: #fff2d9;
+  white-space: nowrap;
+}
+.pd-crm-status.approved { color: #185d43; background: #e8f7ef; }
+.pd-crm-status.rejected { color: #992f38; background: #fdeff0; }
+.pd-crm-detail-section { margin-top: 18px; }
+.pd-crm-history { list-style: none; margin: 8px 0 0; padding: 0; }
+.pd-crm-history li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.pd-crm-history li p { margin: 4px 0; white-space: pre-wrap; }
+.pd-crm-history small, .pd-crm-candidates small { color: var(--sub); }
+.pd-crm-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  margin: 16px 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.pd-crm-metrics div { padding: 12px 14px; min-width: 0; }
+.pd-crm-metrics dt { color: var(--sub); font-size: 14px; }
+.pd-crm-metrics dd { margin: 5px 0 0; color: var(--ink); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pd-crm-upload .pd-form { max-width: 640px; }
+.pd-crm-file { padding-block: 8px; max-width: 100%; }
+.pd-crm-file::file-selector-button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #f5f8ff;
+  color: var(--ink);
+  padding: 5px 10px;
+  margin-right: 10px;
+  font: inherit;
+}
+.pd-crm-break { overflow-wrap: anywhere; }
+.pd-crm-candidates label { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; min-height: 44px; }
+.pd-crm-candidates small { display: block; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .pd-crm-filters label, .pd-crm-preview-bar label { width: 100%; }
+  .pd-crm-filters label:first-child { flex: auto; }
+  .pd-crm-preview-bar > button { width: 100%; }
+}

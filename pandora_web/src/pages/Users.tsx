@@ -166,10 +166,10 @@ function UsersContent() {
       if (errorField) { const field = errorField; requestAnimationFrame(() => validation.focus(field)); }
     }
   };
-  const toggleStatus = async (user: UserRow) => {
+  const toggleStatus = async (user: UserRow, description = '停用后，该账号将无法登录，历史数据会保留。') => {
     if (actionBusy) return;
     const enabled = user.status !== '启用';
-    if (!enabled && !await confirm({ title: '停用此账号？', desc: '停用后，该账号将无法登录。', okText: '停用', danger: true })) return;
+    if (!enabled && !await confirm({ title: '停用此账号？', desc: description, okText: '停用', danger: true })) return;
     setActionBusy(user.id);
     try {
       await api.setUserStatus(user.id, enabled);
@@ -278,7 +278,7 @@ function UsersContent() {
       </form>
     </Modal>}
     {detail && <UserDetails key={detail.id} user={detail} departments={departments.data ?? []} busy={!!actionBusy} demo={demo}
-      onClose={() => setDetail(null)} onToggleStatus={() => toggleStatus(detail)}
+      onClose={() => setDetail(null)} onToggleStatus={description => toggleStatus(detail, description)}
       onResetPassword={() => { setPwTarget(detail); setPwValue(generateStrongPassword()); setPwError(''); pwValidation.reset(); setDetail(null); }}
       onRemove={() => remove(detail)}><UserProfile user={detail} /></UserDetails>}
   </div>;

@@ -61,6 +61,8 @@ function OrgTab() {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
+  const [deleting, setDeleting] = useState('');
+  const deletePending = useRef(false);
   const [saveError, setSaveError] = useState('');
   const [nameConflict, setNameConflict] = useState(false);
   const toast = useToast();
@@ -110,10 +112,19 @@ function OrgTab() {
     }
     finally { pending.current = false; setBusy(false); }
   };
-  const remove = async (kind: 'departments' | 'teams', id: string) => {
-    if (!await confirm({ title: '删除该组织？', desc: '仍有成员或下属组织时不能删除。', danger: true })) return;
-    try { await api.deleteUnit(kind, id); reload(); toast.push('ok', '已删除'); }
+  const remove = async (kind: 'departments' | 'teams', unit: OrgUnit) => {
+    if (deletePending.current) return;
+    deletePending.current = true;
+    const label = kind === 'departments' ? '部门' : '团队';
+    try {
+      if (!await confirm({ title: `删除${label}「${unit.name}」？`, desc: '仍有成员或下属组织时不能删除。', okText: '删除', danger: true })) return;
+      setDeleting(`${kind}:${unit.id}`);
+      await api.deleteUnit(kind, unit.id);
+      reload();
+      toast.push('ok', '已删除');
+    }
     catch (e) { toast.push('err', e instanceof Error ? e.message : '删除失败'); }
+    finally { deletePending.current = false; setDeleting(''); }
   };
   if (companies.loading || departments.loading || teams.loading) return <Skeleton rows={4} />;
   if (companies.error || departments.error || teams.error) return <LoadError error={companies.error || departments.error || teams.error} retry={reload} />;
@@ -126,11 +137,11 @@ function OrgTab() {
           <button className="pd-department-select" title={department.name} aria-pressed={departmentFilter === department.id} onClick={() => setDepartmentFilter(department.id)}><span className="pd-department-glyph"><Icon name="org" /></span><b>{department.name}</b></button>
           <button className="pd-btn text pd-department-intro" type="button" aria-label={`查看${department.name}介绍`} onClick={() => setDepartmentDetails(department.id)}>查看介绍</button>
         </div>
-        <button className="pd-btn ghost pd-department-delete" aria-label={'删除部门' + department.name} title="删除部门" onClick={() => remove('departments', department.id)}><Icon name="trash" /></button>
+        <button className="pd-btn ghost pd-department-delete" aria-label={'删除部门' + department.name} title="删除部门" disabled={!!deleting} aria-busy={deleting === 'departments:' + department.id} onClick={() => remove('departments', department)}><Icon name="trash" /></button>
       </div>)}</div>
       {departments.data?.length === 0 && <Empty title="暂无部门" />}
     </section><section className="pd-card pd-teams"><div className="pd-card-head"><div><h3 className="pd-sub">{departments.data?.find(unit => unit.id === departmentFilter)?.name ?? '全部团队'} <span className="pd-count">{visibleTeams.length}</span></h3><p className="pd-hint">选择团队，查看人员与组织归属</p></div><button className="pd-btn primary" disabled={!departments.data?.length} onClick={() => openCreate('team')}><Icon name="plus" />新建团队</button></div>
-      <div className="pd-scroll-x"><table className="pd-table"><thead><tr><th>团队</th><th>所属部门</th><th>介绍</th><th>操作</th></tr></thead><tbody>{visibleTeams.map(team => <tr key={team.id}><td>{team.name}</td><td>{departments.data?.find(unit => unit.id === team.parentId)?.name ?? '-'}</td><td>{team.description || '-'}</td><td><div className="pd-table-actions"><button className="pd-btn text" onClick={() => setSelectedTeam(team)}>查看人员</button><button className="pd-btn text danger" onClick={() => remove('teams', team.id)}>删除</button></div></td></tr>)}</tbody></table></div>
+      <div className="pd-scroll-x"><table className="pd-table"><thead><tr><th>团队</th><th>所属部门</th><th>介绍</th><th>操作</th></tr></thead><tbody>{visibleTeams.map(team => <tr key={team.id}><td>{team.name}</td><td>{departments.data?.find(unit => unit.id === team.parentId)?.name ?? '-'}</td><td>{team.description || '-'}</td><td><div className="pd-table-actions"><button className="pd-btn text" onClick={() => setSelectedTeam(team)}>查看人员</button><button className="pd-btn text danger" disabled={!!deleting} onClick={() => remove('teams', team)}>{deleting === 'teams:' + team.id ? '删除中…' : '删除'}</button></div></td></tr>)}</tbody></table></div>
       {!visibleTeams.length && <Empty title={departmentFilter ? '该部门暂无团队' : '暂无团队'} />}
     </section></div>
     {departmentDetails && <DepartmentIntro key={departmentDetails.id} department={departmentDetails} onClose={() => setDepartmentDetails(null)} />}

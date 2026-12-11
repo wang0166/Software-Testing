@@ -3,9 +3,11 @@ import { Login, Layout, NotFound } from './pages/Login';
 import { Users } from './pages/Users';
 import { Org } from './pages/Pages';
 import { Matters } from './pages/Matters';
-import { Debug } from './pages/Debug';
 import { Audits } from './pages/Audits';
-import { DEVELOPMENT_TOOLS } from './api/http';
+import { CRM_ACCESS } from './api/crm';
+import { OfflineOrderFinance, ServiceApprovals } from './pages/BusinessReviews';
+import { MallImports } from './pages/MallImports';
+import './crm.css';
 
 export default function App() {
   return (
@@ -16,7 +18,9 @@ export default function App() {
         <Route path="/org" element={<Layout><Org /></Layout>} />
         <Route path="/matters" element={<Layout><Matters /></Layout>} />
         <Route path="/audits" element={<Layout><Audits /></Layout>} />
-        {DEVELOPMENT_TOOLS && <Route path="/debug" element={<Layout><Debug /></Layout>} />}
+        <Route path="/service-approvals" element={<Layout access={CRM_ACCESS.services}><ServiceApprovals /></Layout>} />
+        <Route path="/offline-finance" element={<Layout access={CRM_ACCESS.finance}><OfflineOrderFinance /></Layout>} />
+        <Route path="/mall-imports" element={<Layout access={CRM_ACCESS.imports}><MallImports /></Layout>} />
         <Route path="/" element={<Navigate to="/login" />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
