@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 import { resolve } from 'node:path';
 
-await build({ stdin: { contents: "export * from './src/api/crm'; export { setTokens } from './src/api/http';", resolveDir: process.cwd() },
+await build({ stdin: { contents: "export * from './src/api/crm'; export * from './src/api/contracts'; export { setTokens } from './src/api/http';", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'esm', outfile: resolve('dist/tests/crm-bundle.mjs'),
   define: { 'import.meta.env': '{"DEV":false,"VITE_API_BASE":"/api"}' } });
-const { crm, setTokens } = await import('../dist/tests/crm-bundle.mjs');
+const { crm, contracts, setTokens } = await import('../dist/tests/crm-bundle.mjs');
 const memory = new Map();
 globalThis.localStorage = { getItem: key => memory.get(key) ?? null, setItem(key, value) { memory.set(key, value); }, removeItem(key) { memory.delete(key); } };
 globalThis.window = new EventTarget();
@@ -15,6 +15,77 @@ beforeEach(() => { memory.clear(); globalThis.fetch = async () => { throw new Er
 const reply = (data, status = 200) => new Response(JSON.stringify({ data, code: status === 200 ? 0 : status, message: status === 409 ? '状态已变化' : 'ok' }), { status });
 const service = { id: 42, customerName: '客户甲', submitterName: '业务员', status: 'PENDING', submittedAt: '2026-12-11T10:00:00+08:00', type: 'BENEFIT_CONFIG', title: '补发权益', amountFen: null, orderNumber: null };
 const preview = { id: 'batch-a', fileName: '模板.xlsx', status: 'PREVIEW', version: 1, total: 4, ready: 1, duplicate: 1, invalid: 1, unmatched: 1, imported: 0 };
+
+const employee = { employeeId: 42, employeeName: '员工甲', departmentId: 5, departmentName: '业务部', contractStart: '2026-01-01', contractEnd: '2027-01-01', materialStatus: 'WAITING_UPLOAD', latestMaterialId: null };
+const material = { id: 73, employeeId: 42, fileName: '劳动合同.pdf', archiveStatus: 'PENDING_REVIEW', uploadedByName: '员工甲', uploadedAt: '2026-12-11T10:00:00+08:00', reviewedByName: null, reviewedAt: null, reviewNote: '', version: 1 };
+
+test('合同有效期和材料状态分开读取，档案和第 1 页材料不一致时拒绝显示', async () => {
+  let current = employee, items = [];
+  globalThis.fetch = async path => path.endsWith('/contract-summary') ? reply(current) : reply({ page: 1, size: 20, total: items.length, items });
+  const empty = await contracts.employeeMaterials('42', 1);
+  assert.equal(empty.employee.contractEnd, '2027-01-01');
+  assert.equal(empty.employee.materialStatus, 'WAITING_UPLOAD');
+  current = { ...employee, materialStatus: 'ARCHIVED', latestMaterialId: 73 };
+  await assert.rejects(contracts.employeeMaterials('42', 1), /不一致/);
+  items = [{ ...material, archiveStatus: 'ARCHIVED' }];
+  await assert.rejects(contracts.employeeMaterials('42', 1), /审核/);
+  current = { ...current, materialStatus: 'PENDING_REVIEW' }; items = [material];
+  assert.equal((await contracts.employeeMaterials('42', 1)).materials.items[0].archiveStatus, 'PENDING_REVIEW');
+});
+
+test('合同审核列表按部门和状态核对归属，旧状态无法冒充待审核', async () => {
+  const filtered = { ...employee, materialStatus: 'PENDING_REVIEW', latestMaterialId: 73 };
+  let item = { employee: filtered, material };
+  globalThis.fetch = async path => {
+    const url = new URL(path, 'http://fixture');
+    assert.equal(url.pathname, '/api/hr/contracts/review-queue');
+    assert.equal(url.searchParams.get('departmentId'), '5');
+    assert.equal(url.searchParams.get('status'), 'PENDING_REVIEW');
+    return reply({ page: 1, size: 20, total: 1, items: [item] });
+  };
+  const query = { departmentId: '5', status: 'PENDING_REVIEW', page: 1 };
+  assert.equal((await contracts.queue(query)).items[0].material.id, '73');
+  item = { employee: { ...filtered, departmentId: 6 }, material };
+  await assert.rejects(contracts.queue(query), /筛选/);
+  item = { employee: filtered, material: { ...material, archiveStatus: 'PENDING' } };
+  await assert.rejects(contracts.queue(query), /材料状态/);
+});
+
+test('合同驳回必填意见，审核回执校验员工、文件和版本，保留 409 冲突', async () => {
+  let result = { ...material, archiveStatus: 'NEEDS_SUPPLEMENT', reviewedByName: '审核员', reviewedAt: '2026-12-11T11:00:00+08:00', reviewNote: '补签字页', version: 2 };
+  let status = 200, calls = 0;
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, '/api/hr/employees/42/contracts/73/review');
+    assert.equal(options.method, 'POST');
+    assert.deepEqual(JSON.parse(options.body), { version: 1, decision: 'REJECT', note: '补签字页' });
+    calls++;
+    return reply(result, status);
+  };
+  await assert.rejects(contracts.review('42', '73', 1, 'REJECT', '  '), /补充要求/);
+  assert.equal(calls, 0);
+  assert.equal((await contracts.review('42', '73', 1, 'REJECT', ' 补签字页 ')).archiveStatus, 'NEEDS_SUPPLEMENT');
+  result = { ...result, employeeId: 44 };
+  await assert.rejects(contracts.review('42', '73', 1, 'REJECT', '补签字页'), /审核结果/);
+  status = 409;
+  await assert.rejects(contracts.review('42', '73', 1, 'REJECT', '补签字页'), error => error.httpStatus === 409);
+});
+
+test('合同预览和原件下载走不同接口，预览拒绝主动内容类型', async () => {
+  setTokens('test-token');
+  const paths = [];
+  let type = 'image/png';
+  globalThis.fetch = async (path, options) => {
+    paths.push(path);
+    assert.equal(options.headers.Authorization, 'Bearer test-token');
+    return new Response('fixture', { headers: { 'Content-Type': type } });
+  };
+  assert.equal((await contracts.preview('42', '73')).type, 'image/png');
+  type = 'image/svg+xml';
+  await assert.rejects(contracts.preview('42', '73'), /预览格式/);
+  type = 'application/octet-stream';
+  assert.equal((await contracts.download('42', '73')).size, 7);
+  assert.deepEqual(paths, ['/api/hr/employees/42/contracts/73/preview', '/api/hr/employees/42/contracts/73/preview', '/api/hr/employees/42/contracts/73/content']);
+});
 
 test('审批查询按真实状态和类型，拒绝筛选不符的返回', async () => {
   let items = [service];

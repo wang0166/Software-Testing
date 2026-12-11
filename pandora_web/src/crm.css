@@ -36,6 +36,8 @@
 }
 .pd-crm-status.approved { color: #185d43; background: #e8f7ef; }
 .pd-crm-status.rejected { color: #992f38; background: #fdeff0; }
+.pd-crm-status.waiting-upload { color: var(--sub); background: #f0f3f8; }
+.pd-contract-preview { display: block; max-width: 100%; height: auto; margin-top: 12px; border: 1px solid var(--line); }
 .pd-crm-detail-section { margin-top: 18px; }
 .pd-crm-history { list-style: none; margin: 8px 0 0; padding: 0; }
 .pd-crm-history li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
