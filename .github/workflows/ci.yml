@@ -13,13 +13,15 @@ permissions:
   contents: read
   packages: write
 
+concurrency:
+  group: pandora-ci-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
-  # ============================================================
-  # Backend: test + package
-  # ============================================================
   backend:
     name: Backend Test & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -32,18 +34,49 @@ jobs:
           java-version: '17'
           cache: maven
 
-      - name: Test backend
-        run: mvn -B test
+      - name: Test and package backend
+        run: mvn -B package
 
-      - name: Package backend
-        run: mvn -B -DskipTests package
+      - name: Prepare backend artifact
+        shell: bash
+        run: |
+          set -euo pipefail
 
-  # ============================================================
-  # Frontend: install + build
-  # ============================================================
+          mkdir -p ci-backend
+
+          mapfile -t jars < <(
+            find target -maxdepth 1 -type f \
+              -name '*.jar' \
+              ! -name '*-sources.jar' \
+              ! -name '*-javadoc.jar'
+          )
+
+          if [ "${#jars[@]}" -ne 1 ]; then
+            echo "Expected exactly one application JAR."
+            printf '%s\n' "${jars[@]}"
+            exit 1
+          fi
+
+          cp "${jars[0]}" ci-backend/app.jar
+
+          jar tf ci-backend/app.jar > jar-contents.txt
+
+          grep -q '^BOOT-INF/classes/' jar-contents.txt
+
+          cp Dockerfile.ci ci-backend/Dockerfile
+
+      - name: Upload backend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-runtime
+          path: ci-backend/
+          retention-days: 3
+          if-no-files-found: error
+
   web:
-    name: Web Build
+    name: Web Test & Build
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     defaults:
       run:
@@ -63,15 +96,34 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test web
+        run: npm test
+
       - name: Build web
+        env:
+          VITE_USE_MOCK: 'false'
+          VITE_API_BASE: /api
         run: npm run build
 
-  # ============================================================
-  # Docker: validate compose + verify images can build
-  # ============================================================
+      - name: Prepare web artifact
+        run: |
+          mkdir -p ../ci-web
+          cp -r dist ../ci-web/dist
+          cp nginx.conf ../ci-web/nginx.conf
+          cp Dockerfile.ci ../ci-web/Dockerfile
+
+      - name: Upload web artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-runtime
+          path: ci-web/
+          retention-days: 3
+          if-no-files-found: error
+
   docker:
-    name: Docker Build Check
+    name: Docker Compose Check
     runs-on: ubuntu-latest
+    timeout-minutes: 5
 
     steps:
       - name: Checkout
@@ -82,39 +134,41 @@ jobs:
           POSTGRES_DB: pandora
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: ci_test_password
-
           SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pandora
           SPRING_DATASOURCE_USERNAME: postgres
           SPRING_DATASOURCE_PASSWORD: ci_test_password
-
           ADMIN_INIT_PASSWORD: ci_admin_password
-        run: docker compose config
+        run: docker compose config --quiet
 
-      - name: Build backend image
-        run: docker compose build backend
-
-      - name: Build web image
-        run: docker compose build web
-
-  # ============================================================
-  # Publish: push backend/web images to GHCR + Huawei SWR
-  # ============================================================
   publish:
-    name: Publish Docker Images
+    name: Build & Publish (${{ matrix.component }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     needs:
       - backend
       - web
       - docker
 
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        component:
+          - backend
+          - web
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.component }}-runtime
+          path: image-context
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -122,41 +176,31 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Log in to Huawei Cloud SWR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: docker/login-action@v3
         with:
           registry: swr.cn-north-4.myhuaweicloud.com
           username: ${{ secrets.SWR_USERNAME }}
           password: ${{ secrets.SWR_PASSWORD }}
 
-      - name: Build and push backend image
+      - name: Build and publish image
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: ./Dockerfile
-          push: true
+          context: ./image-context
+          file: ./image-context/Dockerfile
+          platforms: linux/amd64
+          push: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           tags: |
-            ghcr.io/wang0166/pandora-backend:main
-            ghcr.io/wang0166/pandora-backend:${{ github.sha }}
-            swr.cn-north-4.myhuaweicloud.com/pandora-zsq/pandora-backend:main
-            swr.cn-north-4.myhuaweicloud.com/pandora-zsq/pandora-backend:${{ github.sha }}
+            ghcr.io/wang0166/pandora-${{ matrix.component }}:main
+            ghcr.io/wang0166/pandora-${{ matrix.component }}:${{ github.sha }}
+            swr.cn-north-4.myhuaweicloud.com/pandora-zsq/pandora-${{ matrix.component }}:main
+            swr.cn-north-4.myhuaweicloud.com/pandora-zsq/pandora-${{ matrix.component }}:${{ github.sha }}
+          cache-from: type=gha,scope=pandora-${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=pandora-${{ matrix.component }},ignore-error=true
 
-      - name: Build and push web image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./pandora_web
-          file: ./pandora_web/Dockerfile
-          push: true
-          tags: |
-            ghcr.io/wang0166/pandora-web:main
-            ghcr.io/wang0166/pandora-web:${{ github.sha }}
-            swr.cn-north-4.myhuaweicloud.com/pandora-zsq/pandora-web:main
-            swr.cn-north-4.myhuaweicloud.com/pandora-zsq/pandora-web:${{ github.sha }}
-
-  # ============================================================
-  # Deploy: deploy exact commit SHA to Huawei ECS
-  # ============================================================
   deploy:
     name: Deploy to ECS
+    timeout-minutes: 10
     runs-on: ubuntu-latest
 
     needs:
@@ -250,7 +294,7 @@ jobs:
               echo "Waiting for Pandora web to start..."
 
               for i in $(seq 1 12); do
-                HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost || true)
+                HTTP_CODE=$(curl --connect-timeout 5 --max-time 10 -s -o /dev/null -w "%{http_code}" http://localhost || true)
 
                 if [ "$HTTP_CODE" = "200" ]; then
                   echo "Web health check passed."
@@ -280,9 +324,9 @@ jobs:
               echo "Waiting for Pandora backend to become ready..."
 
               for i in $(seq 1 18); do
-                API_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/api/ || true)
+                API_CODE=$(curl --connect-timeout 5 --max-time 10 -s -o /dev/null -w "%{http_code}" http://localhost/api/auth/me || true)
 
-                if [ "$API_CODE" != "502" ] && [ "$API_CODE" != "000" ]; then
+                if [ "$API_CODE" = "200" ] || [ "$API_CODE" = "401" ]; then
                   echo "Backend is reachable through Nginx: HTTP $API_CODE"
                   echo "Pandora deployment verified successfully."
                   exit 0
