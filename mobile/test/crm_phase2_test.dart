@@ -139,11 +139,11 @@ void main() {
     final uploaded = await gateway.uploadContractDocument(founder, 12,
       filePath: 'C:/demo/renewal.pdf', fileName: '续签劳动合同.pdf');
     expect(uploaded.fileName, '续签劳动合同.pdf');
-    expect(uploaded.status, 'ARCHIVED');
+    expect(uploaded.status, 'PENDING');
     final after = await gateway.contractDocuments(founder, 12);
     expect(after.length, before.length + 1);
     final employee = (await gateway.employees(founder, search: '林小满')).items.single;
-    expect(employee.contractArchiveStatus, 'ARCHIVED');
+    expect(employee.contractArchiveStatus, 'PENDING');
     await expectLater(gateway.contractDocuments(staff, 12),
       throwsA(isA<Exception>()));
   });

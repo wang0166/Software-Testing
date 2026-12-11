@@ -5,7 +5,7 @@ import react from '@vitejs/plugin-react';
 // 后端端口不是 8080 就改下面的 target，或者用后端真实地址。
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
-  const backend = process.env.VITE_PROXY_TARGET || env.VITE_PROXY_TARGET || 'http://localhost:8080';
+  const backend = process.env.VITE_PROXY_TARGET || env.VITE_PROXY_TARGET || 'http://127.0.0.1:8080';
   return {
   plugins: [react()],
   server: {

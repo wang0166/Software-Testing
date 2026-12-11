@@ -189,13 +189,13 @@ class DemoCrmGateway implements CrmGateway {
       contractEnd: _dateAfter(18), contractArchiveStatus: 'ARCHIVED'),
     EmployeeArchive(id: 13, departmentId: 3, name: '陈星禾', department: '运营部',
       duty: '演出活动支持', role: 'EMPLOYEE', accountStatus: 'ACTIVE',
-      contractEnd: _dateAfter(160), contractArchiveStatus: 'ARCHIVED'),
+      contractEnd: _dateAfter(160), contractArchiveStatus: 'MISSING'),
     EmployeeArchive(id: 8, departmentId: 3, name: '周知夏', department: '运营部',
       duty: '活动统筹、人员协调', role: 'TEAM_LEADER', accountStatus: 'ACTIVE',
-      contractEnd: _dateAfter(9), contractArchiveStatus: 'MISSING'),
+      contractEnd: _dateAfter(9), contractArchiveStatus: 'ARCHIVED'),
     EmployeeArchive(id: 3, departmentId: 3, name: '苏以安', department: '运营部',
       duty: '企业客户合作', role: 'DEPT_MANAGER', accountStatus: 'ACTIVE',
-      contractEnd: _dateAfter(240), contractArchiveStatus: 'ARCHIVED'),
+      contractEnd: _dateAfter(240), contractArchiveStatus: 'MISSING'),
     const EmployeeArchive(id: 1, departmentId: 0, name: '许远山',
       department: '管理层', duty: '公司统筹', role: 'FOUNDER',
       accountStatus: 'ACTIVE', contractEnd: '', contractArchiveStatus: 'MISSING'),
@@ -204,11 +204,11 @@ class DemoCrmGateway implements CrmGateway {
       accountStatus: 'ACTIVE', contractEnd: '', contractArchiveStatus: 'MISSING'),
     EmployeeArchive(id: 2, departmentId: 2, name: '唐予宁', department: '产品部',
       duty: '产品与业务协同', role: 'DEPT_MANAGER', accountStatus: 'ACTIVE',
-      contractEnd: _dateAfter(-6), contractArchiveStatus: 'ARCHIVED'),
+      contractEnd: _dateAfter(-6), contractArchiveStatus: 'MISSING'),
     const EmployeeArchive(id: 14, departmentId: 3, name: '演示离职员工',
       department: '运营部', duty: '已离职，档案留存', role: 'EMPLOYEE',
       accountStatus: 'DISABLED', contractEnd: '2026-01-01',
-      contractArchiveStatus: 'ARCHIVED'),
+      contractArchiveStatus: 'MISSING'),
   ];
 
   static String _dateAfter(int days) {
@@ -710,9 +710,9 @@ class DemoCrmGateway implements CrmGateway {
     }
     final document = CrmContractDocument(id: 'DOC-$employeeId-${DateTime.now().microsecondsSinceEpoch}',
       employeeId: '$employeeId', fileName: fileName, fileType: extension,
-      uploadedAt: DateTime.now().toIso8601String(), status: 'ARCHIVED');
+      uploadedAt: DateTime.now().toIso8601String(), status: 'PENDING');
     _contractDocs.putIfAbsent(employeeId, () => <CrmContractDocument>[]).insert(0, document);
-    _employees[index] = _employees[index].copyWith(contractArchiveStatus: 'ARCHIVED');
+    _employees[index] = _employees[index].copyWith(contractArchiveStatus: 'PENDING');
     return document;
   }
   @override Future<List<CrmActivity>> employeeActivities(UserProfile user, int employeeId) async {
@@ -761,8 +761,13 @@ class ApiCrmGateway implements CrmGateway {
       }
       if (response.statusCode == 401) { throw const AppFailure('登录已失效，请重新登录'); }
       if (response.statusCode == 403) { throw const AppFailure('服务器拒绝访问：没有对应数据权限'); }
-      if (response.statusCode == 404) { throw const AppFailure('二期接口尚未部署，请联系后端联调'); }
       final envelope = mapOf(jsonDecode(utf8.decode(response.bodyBytes)));
+      if (response.statusCode == 404) {
+        if (intOf(envelope['code'], -1) == 40401) {
+          throw const AppFailure('该客户或记录不存在，或当前账号无权查看');
+        }
+        throw const AppFailure('接口未找到，请确认服务端已部署最新版本');
+      }
       if (response.statusCode < 200 || response.statusCode >= 300 ||
           intOf(envelope['code'], -1) != 0) {
         throw AppFailure(textOf(envelope['message'], '请求失败（HTTP ${response.statusCode}）'));

@@ -75,7 +75,9 @@ public class HrService {
             args.add(days);
         }
         String from = " FROM users u LEFT JOIN departments d ON d.id=u.department_id " +
-                "LEFT JOIN hr_employee_profiles p ON p.user_id=u.id";
+                "LEFT JOIN hr_employee_profiles p ON p.user_id=u.id " +
+                "LEFT JOIN LATERAL (SELECT archive_status FROM hr_contract_files f " +
+                "WHERE f.employee_id=u.id ORDER BY uploaded_at DESC,id DESC LIMIT 1) cf ON true";
         Long total = jdbc.queryForObject("SELECT COUNT(*)" + from + where, Long.class, args.toArray());
         List<Object> pageArgs = new ArrayList<>(args);
         pageArgs.add(pq.size());
@@ -83,7 +85,7 @@ public class HrService {
         List<EmployeeArchiveDto> rows = jdbc.query(
                 "SELECT u.id,u.department_id,u.real_name,d.name AS department_name,u.role_code,u.status," +
                         "COALESCE(p.duty,'') AS duty,p.contract_end," +
-                        "COALESCE(p.contract_archive_status,'MISSING') AS contract_archive_status" +
+                        "COALESCE(cf.archive_status,'MISSING') AS contract_archive_status" +
                         from + where + " ORDER BY u.id LIMIT ? OFFSET ?",
                 (rs, i) -> employeeDto(rs, user), pageArgs.toArray());
         return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), rows);
@@ -96,16 +98,11 @@ public class HrService {
         String duty = request.duty() == null ? "" : request.duty().trim();
         if (duty.isEmpty() || duty.length() > 500) invalid("岗位职责不能为空且不能超过 500 字");
         Long userId = resolveUser(request);
-        String archive = request.contractArchiveStatus() == null || request.contractArchiveStatus().isBlank()
-                ? "MISSING" : request.contractArchiveStatus().trim().toUpperCase();
-        if (!Set.of("MISSING", "PENDING", "ARCHIVED").contains(archive)) {
-            invalid("合同归档状态非法");
-        }
-        jdbc.update("INSERT INTO hr_employee_profiles(user_id,duty,contract_end,contract_archive_status,updated_by) " +
-                "VALUES (?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET duty=EXCLUDED.duty," +
-                "contract_end=EXCLUDED.contract_end,contract_archive_status=EXCLUDED.contract_archive_status," +
+        jdbc.update("INSERT INTO hr_employee_profiles(user_id,duty,contract_end,updated_by) " +
+                "VALUES (?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET duty=EXCLUDED.duty," +
+                "contract_end=EXCLUDED.contract_end," +
                 "updated_by=EXCLUDED.updated_by,updated_at=now()",
-                userId, duty, request.contractEnd(), archive, user.id());
+                userId, duty, request.contractEnd(), user.id());
         audit.success("维护员工档案", "HR_EMPLOYEE", userId, AuditTrail.USER,
                 "更新人员档案元数据", List.of());
         return requireEmployee(userId, user);
@@ -135,11 +132,9 @@ public class HrService {
         PageQuery pq = PageQuery.of(page, size);
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM hr_contract_files WHERE employee_id=?",
                 Long.class, employeeId);
-        List<ContractFileDto> items = jdbc.query("SELECT id,file_name,content_type,uploaded_at,archive_status FROM hr_contract_files " +
-                        "WHERE employee_id=? ORDER BY uploaded_at DESC,id DESC LIMIT ? OFFSET ?",
-                (rs, i) -> contractDto(employeeId, rs.getLong("id"), rs.getString("file_name"),
-                        rs.getString("content_type"), rs.getObject("uploaded_at", OffsetDateTime.class),
-                        rs.getString("archive_status")),
+        List<ContractFileDto> items = jdbc.query(contractSelect() +
+                        "WHERE f.employee_id=? ORDER BY f.uploaded_at DESC,f.id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> contractDto(employeeId, rs),
                 employeeId, pq.size(), pq.offset());
         return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
     }
@@ -178,17 +173,60 @@ public class HrService {
         };
         if (!signature) invalid("文件内容与格式不匹配");
         Long id = jdbc.queryForObject("INSERT INTO hr_contract_files(employee_id,file_name,content_type," +
-                        "content,uploaded_by) VALUES (?,?,?,?,?) RETURNING id", Long.class,
+                        "content,uploaded_by,archive_status) VALUES (?,?,?,?,?,'PENDING') RETURNING id", Long.class,
                 employeeId, filename, mime, bytes, user.id());
         jdbc.update("INSERT INTO hr_employee_profiles(user_id,contract_archive_status,updated_by) " +
-                "VALUES (?,'ARCHIVED',?) ON CONFLICT(user_id) DO UPDATE SET " +
-                "contract_archive_status='ARCHIVED',updated_by=EXCLUDED.updated_by,updated_at=now()",
+                "VALUES (?,'PENDING',?) ON CONFLICT(user_id) DO UPDATE SET " +
+                "contract_archive_status='PENDING',updated_by=EXCLUDED.updated_by,updated_at=now()",
                 employeeId, user.id());
-        audit.success("归档员工合同", "HR_EMPLOYEE", employeeId, AuditTrail.USER, "上传合同材料", List.of());
-        return jdbc.queryForObject("SELECT id,file_name,content_type,uploaded_at,archive_status FROM hr_contract_files WHERE id=?",
-                (rs, i) -> contractDto(employeeId, rs.getLong("id"), rs.getString("file_name"),
-                        rs.getString("content_type"), rs.getObject("uploaded_at", OffsetDateTime.class),
-                        rs.getString("archive_status")), id);
+        audit.success("提交员工合同", "HR_EMPLOYEE", employeeId, AuditTrail.USER, "合同材料待审核", List.of());
+        return contract(employeeId, id);
+    }
+
+    public record ContractReviewRequest(Long version, String decision, String reason) {}
+
+    public PageResult<ContractFileDto> pendingContracts(Integer page, Integer size) {
+        CurrentUser user = require("hr:contract:review");
+        PageQuery pq = PageQuery.of(page, size);
+        Scope scope = employeeScope(user, "e");
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM hr_contract_files f JOIN users e " +
+                "ON e.id=f.employee_id WHERE f.archive_status='PENDING' AND " + scope.sql(),
+                Long.class, scope.args().toArray());
+        List<Object> args = new ArrayList<>(scope.args());
+        args.add(pq.size()); args.add(pq.offset());
+        List<ContractFileDto> items = jdbc.query(contractSelect() + "JOIN users e ON e.id=f.employee_id " +
+                "WHERE f.archive_status='PENDING' AND " + scope.sql() +
+                " ORDER BY f.uploaded_at DESC,f.id DESC LIMIT ? OFFSET ?",
+                (rs, i) -> contractDto(rs.getLong("employee_id"), rs), args.toArray());
+        return new PageResult<>(total, pq.page(), pq.size(), items);
+    }
+
+    @Transactional
+    public ContractFileDto reviewContract(Long employeeId, Long fileId, ContractReviewRequest request) {
+        CurrentUser user = require("hr:contract:review");
+        requireEmployee(employeeId, user);
+        if (request == null || request.version() == null || request.version() < 0 ||
+                request.decision() == null || !Set.of("APPROVE", "REJECT").contains(request.decision()))
+            invalid("审核参数非法");
+        String note = request.reason() == null ? "" : request.reason().trim();
+        if (note.length() > 1000 || ("REJECT".equals(request.decision()) && note.isEmpty()))
+            invalid("请填写有效审核意见");
+        List<ContractFileDto> rows = jdbc.query(contractSelect() +
+                        "WHERE f.id=? AND f.employee_id=? FOR UPDATE OF f",
+                (rs, i) -> contractDto(employeeId, rs), fileId, employeeId);
+        if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
+        ContractFileDto current = rows.get(0);
+        if (!"PENDING".equals(current.status()) || current.version() != request.version())
+            throw new BusinessException(ErrorCode.DATA_CONFLICT);
+        if (current.uploadedBy().equals(user.id())) throw new BusinessException(ErrorCode.FORBIDDEN);
+        String status = "APPROVE".equals(request.decision()) ? "ARCHIVED" : "SUPPLEMENT_REQUIRED";
+        jdbc.update("UPDATE hr_contract_files SET archive_status=?,reviewed_by=?,reviewed_at=now()," +
+                "review_note=?,version=version+1 WHERE id=?", status, user.id(), note, fileId);
+        jdbc.update("UPDATE hr_employee_profiles SET contract_archive_status=?,updated_by=?,updated_at=now() " +
+                "WHERE user_id=?", status, user.id(), employeeId);
+        audit.success("审核员工合同", "HR_EMPLOYEE", employeeId, AuditTrail.USER,
+                "合同材料" + status, List.of());
+        return contract(employeeId, fileId);
     }
 
     public ContractContent contractContent(Long employeeId, Long fileId) {
@@ -205,11 +243,31 @@ public class HrService {
         return rows.get(0);
     }
 
-    private ContractFileDto contractDto(Long employeeId, Long id, String name, String fileType,
-            OffsetDateTime uploadedAt, String status) {
+    private String contractSelect() {
+        return "SELECT f.*,u.real_name uploaded_by_name,v.real_name reviewed_by_name " +
+                "FROM hr_contract_files f JOIN users u ON u.id=f.uploaded_by " +
+                "LEFT JOIN users v ON v.id=f.reviewed_by ";
+    }
+
+    private ContractFileDto contract(Long employeeId, Long id) {
+        List<ContractFileDto> rows = jdbc.query(contractSelect() + "WHERE f.id=? AND f.employee_id=?",
+                (rs, i) -> contractDto(employeeId, rs), id, employeeId);
+        if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
+        return rows.get(0);
+    }
+
+    private ContractFileDto contractDto(Long employeeId, java.sql.ResultSet rs) throws java.sql.SQLException {
+        Long id = rs.getLong("id");
         String url = "/api/hr/employees/" + employeeId + "/contracts/" + id + "/content";
-        return new ContractFileDto(id, name, uploadedAt, status, url,
-                employeeId, fileType, status, links.url(employeeId, id, context.require().id()));
+        String status = rs.getString("archive_status");
+        return new ContractFileDto(id, rs.getString("file_name"),
+                rs.getObject("uploaded_at", OffsetDateTime.class), status, url,
+                employeeId, rs.getString("content_type"), status,
+                links.url(employeeId, id, context.require().id()),
+                rs.getLong("uploaded_by"), rs.getString("uploaded_by_name"),
+                rs.getObject("reviewed_by") == null ? null : rs.getLong("reviewed_by"),
+                rs.getString("reviewed_by_name"), rs.getObject("reviewed_at", OffsetDateTime.class),
+                rs.getString("review_note"), rs.getLong("version"));
     }
 
     private static boolean starts(byte[] bytes, byte[] prefix) {
@@ -228,9 +286,11 @@ public class HrService {
         List<EmployeeArchiveDto> rows = jdbc.query(
                 "SELECT u.id,u.department_id,u.real_name,d.name AS department_name,u.role_code,u.status," +
                         "COALESCE(p.duty,'') AS duty,p.contract_end," +
-                        "COALESCE(p.contract_archive_status,'MISSING') AS contract_archive_status " +
+                        "COALESCE(cf.archive_status,'MISSING') AS contract_archive_status " +
                         "FROM users u LEFT JOIN departments d ON d.id=u.department_id " +
                         "LEFT JOIN hr_employee_profiles p ON p.user_id=u.id " +
+                        "LEFT JOIN LATERAL (SELECT archive_status FROM hr_contract_files f " +
+                        "WHERE f.employee_id=u.id ORDER BY uploaded_at DESC,id DESC LIMIT 1) cf ON true " +
                         "WHERE u.id=? AND u.role_code<>'ADMIN' AND " + scope.sql(),
                 (rs, i) -> employeeDto(rs, user), args.toArray());
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);

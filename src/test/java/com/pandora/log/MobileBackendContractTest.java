@@ -540,7 +540,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 "userId",employeeId,"duty","客户服务","contractEnd",contractEnd.toString(),
                 "contractArchiveStatus","ARCHIVED"));
         assertThat(archive.path("id").asLong()).isEqualTo(employeeId);
-        assertThat(archive.path("contractArchiveStatus").asText()).isEqualTo("ARCHIVED");
+        assertThat(archive.path("contractArchiveStatus").asText()).isEqualTo("MISSING");
 
         JsonNode managerView=ok(get("/api/hr/employees?contractExpiringDays=30"),manager,null);
         assertThat(managerView.path("items").size()).isEqualTo(1);
@@ -619,9 +619,14 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         response(put("/api/crm/customers/"+customerId),manager,Map.of(
                 "name","客户","category","PERSON","business","PERFORMANCE",
                 "linkedMallMemberId","fake"),400);
-        JsonNode updated=ok(put("/api/crm/customers/"+customerId),manager,Map.of(
-                "name","客户","category","PERSON","business","PERFORMANCE",
-                "linkedMallMemberId","mall-1","linkedTicketCardId","card-1"));
+        jdbc.update("UPDATE crm_mall_members SET verified_customer_id=? WHERE member_id='mall-1'", customerId);
+        jdbc.update("UPDATE crm_ticket_passes SET verified_customer_id=? WHERE card_id='card-1'", customerId);
+        assertThat(ok(get("/api/crm/customers/"+customerId+"/candidates?type=MALL"),manager,null)
+                .path("items").get(0).path("id").asText()).isEqualTo("mall-1");
+        ok(post("/api/crm/customers/"+customerId+"/links"),manager,
+                Map.of("type","MALL","sourceId","mall-1"));
+        JsonNode updated=ok(post("/api/crm/customers/"+customerId+"/links"),manager,
+                Map.of("type","TICKET","sourceId","card-1"));
         assertThat(updated.path("linkedTicketCardId").asText()).isEqualTo("card-1");
         JsonNode mall=ok(get("/api/crm/customers/"+customerId+"/mall-orders"),manager,null)
                 .path("items").get(0);
@@ -654,11 +659,25 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         var good=multipart("/api/hr/employees/"+employeeId+"/contracts").file(file)
                 .header("Authorization","Bearer "+founder);
         JsonNode uploaded=json.readTree(mvc.perform(good).andReturn().getResponse().getContentAsString()).path("data");
-        assertThat(uploaded.path("archiveStatus").asText()).isEqualTo("ARCHIVED");
+        assertThat(uploaded.path("archiveStatus").asText()).isEqualTo("PENDING");
         assertThat(uploaded.path("fileType").asText()).isEqualTo("application/pdf");
         assertThat(uploaded.path("employeeId").asLong()).isEqualTo(employeeId);
         assertThat(ok(get("/api/hr/employees/"+employeeId+"/contracts"),founder,null)
                 .path("total").asInt()).isEqualTo(1);
+        assertThat(ok(get("/api/hr/contracts/pending"),admin,null).path("total").asInt()).isEqualTo(1);
+        long fileId=uploaded.path("id").asLong();
+        response(post("/api/hr/employees/"+employeeId+"/contracts/"+fileId+"/review"),founder,
+                Map.of("version",0,"decision","APPROVE"),403);
+        JsonNode archived=ok(post("/api/hr/employees/"+employeeId+"/contracts/"+fileId+"/review"),admin,
+                Map.of("version",0,"decision","APPROVE","reason","材料完整"));
+        assertThat(archived.path("archiveStatus").asText()).isEqualTo("ARCHIVED");
+        assertThat(archived.path("reviewedBy").asLong()).isEqualTo(adminId);
+        assertThat(archived.path("version").asLong()).isEqualTo(1);
+        assertThat(ok(get("/api/hr/contracts/pending"),admin,null).path("total").asInt()).isZero();
+        response(post("/api/hr/employees/"+employeeId+"/contracts/"+fileId+"/review"),admin,
+                Map.of("version",0,"decision","REJECT","reason","过期"),409);
+        assertThat(ok(get("/api/hr/employees"),founder,null).path("items").toString())
+                .contains("ARCHIVED");
         response(get(uploaded.path("url").asText()),manager,null,403);
         assertThat(mvc.perform(get(uploaded.path("url").asText()).header("Authorization","Bearer "+founder))
                 .andReturn().getResponse().getContentAsByteArray()).startsWith("%PDF".getBytes(StandardCharsets.UTF_8));
@@ -775,8 +794,8 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
 
         jdbc.update("INSERT INTO crm_ticket_passes(card_id,tier,valid_from,valid_until,total_count) " +
                 "VALUES ('review-pass','金卡',?,?,2)",today.minusDays(1),today.plusDays(10));
-        ok(put(path),manager,Map.of("name","审批客户","category","PERSON","business","PERFORMANCE",
-                "linkedTicketCardId","review-pass"));
+        jdbc.update("UPDATE crm_ticket_passes SET verified_customer_id=? WHERE card_id='review-pass'", customerId);
+        ok(post(path+"/links"),manager,Map.of("type","TICKET","sourceId","review-pass"));
         long renewal=ok(post(path+"/service-requests"),manager,Map.of(
                 "type","TICKET_RENEWAL","targetId","review-pass","reason","年卡申请续期"))
                 .path("id").asLong();

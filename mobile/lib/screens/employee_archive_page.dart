@@ -5,6 +5,13 @@ import '../core/app_state.dart';
 import '../core/theme.dart';
 import '../crm/crm_models.dart';
 
+String _contractStatusLabel(String status) => const {
+  'MISSING': '待上传',
+  'PENDING': '待审核',
+  'ARCHIVED': '已归档',
+  'SUPPLEMENT_REQUIRED': '需补充材料',
+}[status] ?? '状态待同步';
+
 class EmployeeArchivePage extends StatefulWidget {
   final AppState app;
   const EmployeeArchivePage({super.key, required this.app});
@@ -313,21 +320,16 @@ class _EmployeeActivityDetailState extends State<_EmployeeActivityDetail> {
           !currentAccess.contracts || !currentAccess.editEmployees) {
         throw StateError('账号或合同归档权限已变化，请重新进入员工档案');
       }
-      final document = await widget.app.crmGateway.uploadContractDocument(
+      await widget.app.crmGateway.uploadContractDocument(
         currentUser, _employee.id, filePath: file.path, fileName: file.name,
       );
       if (!mounted) {
         return;
       }
-      if (document.status == 'ARCHIVED') {
-        setState(() {
-          _employee = _employee.copyWith(contractArchiveStatus: 'ARCHIVED');
-        });
-      }
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(pandoraDemo
-          ? '演示归档记录已添加（未上传真实文件）'
-          : '合同材料已提交归档')));
+          ? '演示材料已提交审核（未上传真实文件）'
+          : '合同材料已提交，等待管理员审核')));
       await _refresh();
     } on PlatformException catch (error) {
       if (mounted) {
@@ -405,7 +407,6 @@ class _EmployeeActivityDetailState extends State<_EmployeeActivityDetail> {
             ),
         ]),
         Text('到期日：${_employee.contractEnd.isEmpty ? '未录入' : _employee.contractEnd}'),
-        Text('归档状态：${_employee.contractArchiveStatus == 'ARCHIVED' ? '已归档' : '待归档'}'),
         const SizedBox(height: 8),
         FutureBuilder<List<CrmContractDocument>>(
           future: _documentsFuture,
@@ -419,16 +420,22 @@ class _EmployeeActivityDetailState extends State<_EmployeeActivityDetail> {
             }
             final docs = snapshot.data ?? const <CrmContractDocument>[];
             if (docs.isEmpty) {
-              return const Text('暂无已归档合同材料',
+              return const Text('归档状态：待上传\n暂无合同材料',
                 style: TextStyle(color: Palette.muted, fontSize: 12));
             }
             return Column(children: [
+              Align(alignment: Alignment.centerLeft,
+                child: Text('归档状态：${_contractStatusLabel(docs.first.status)}')),
+              if (docs.first.status == 'SUPPLEMENT_REQUIRED')
+                const Align(alignment: Alignment.centerLeft,
+                  child: Text('请补充合同材料后重新上传',
+                    style: TextStyle(color: Palette.coral))),
               for (final document in docs)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.description_outlined, color: Palette.primary),
                   title: Text(document.fileName, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text('${document.fileType} · ${document.uploadedAt} · ${document.status == 'ARCHIVED' ? '已归档' : document.status}'),
+                  subtitle: Text('${document.fileType} · ${document.uploadedAt} · ${_contractStatusLabel(document.status)}'),
                   trailing: IconButton(
                     tooltip: '查看/下载',
                     onPressed: () => _openDocument(document),
@@ -470,7 +477,12 @@ class _EmployeeActivityDetailState extends State<_EmployeeActivityDetail> {
                   Text(days < 0 ? '已逾期 ${days.abs()} 天' : days <= 30 ? '$days 天后到期' : '合同有效期内',
                     style: TextStyle(color: days <= 30 ? Palette.coral : Palette.muted)),
                 if (widget.access.contracts)
-                  Text('合同材料：${_employee.contractArchiveStatus == 'ARCHIVED' ? '已登记归档' : '待归档'}'),
+                  FutureBuilder<List<CrmContractDocument>>(
+                    future: _documentsFuture,
+                    builder: (context, snapshot) => Text('合同材料：${snapshot.hasError ? '暂不可用' :
+                      snapshot.hasData ? snapshot.data!.isEmpty ? '待上传' :
+                      _contractStatusLabel(snapshot.data!.first.status) : '加载中'}'),
+                  ),
               ],
             ]),
           )),

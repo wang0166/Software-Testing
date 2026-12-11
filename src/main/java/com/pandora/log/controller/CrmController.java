@@ -17,6 +17,9 @@ import com.pandora.log.dto.CrmDtos.ActivityDto;
 import com.pandora.log.dto.CrmDtos.BenefitDto;
 import com.pandora.log.dto.CrmDtos.CreateActivityRequest;
 import com.pandora.log.dto.CrmDtos.CreateCustomerRequest;
+import com.pandora.log.dto.CrmDtos.CandidateDto;
+import com.pandora.log.dto.CrmDtos.LinkSourceRequest;
+import com.pandora.log.dto.CrmDtos.AssignOwnerRequest;
 import com.pandora.log.dto.CrmDtos.CustomerDto;
 import com.pandora.log.dto.CrmDtos.RevenueSummaryDto;
 import com.pandora.log.dto.CrmDtos.MallOrderDto;
@@ -55,6 +58,25 @@ public class CrmController {
     public ApiResponse<CustomerDto> updateCustomer(@PathVariable Long customerId,
             @RequestBody CreateCustomerRequest request) {
         return ApiResponse.success(service.updateCustomer(customerId, request));
+    }
+
+    @GetMapping("/customers/{customerId}/candidates")
+    public ApiResponse<PageResult<CandidateDto>> candidates(@PathVariable Long customerId,
+            @RequestParam String type, @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.candidates(customerId, type, keyword, page, size));
+    }
+
+    @PostMapping("/customers/{customerId}/links")
+    public ApiResponse<CustomerDto> linkSource(@PathVariable Long customerId,
+            @RequestBody LinkSourceRequest request) {
+        return ApiResponse.success(service.linkSource(customerId, request));
+    }
+
+    @PutMapping("/customers/{customerId}/owner")
+    public ApiResponse<CustomerDto> assignOwner(@PathVariable Long customerId,
+            @RequestBody AssignOwnerRequest request) {
+        return ApiResponse.success(service.assignOwner(customerId, request));
     }
 
     @GetMapping("/customers/{customerId}/mall-orders")

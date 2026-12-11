@@ -26,6 +26,9 @@ import com.pandora.log.dto.CrmDtos.ActivityDto;
 import com.pandora.log.dto.CrmDtos.BenefitDto;
 import com.pandora.log.dto.CrmDtos.CreateActivityRequest;
 import com.pandora.log.dto.CrmDtos.CreateCustomerRequest;
+import com.pandora.log.dto.CrmDtos.CandidateDto;
+import com.pandora.log.dto.CrmDtos.LinkSourceRequest;
+import com.pandora.log.dto.CrmDtos.AssignOwnerRequest;
 import com.pandora.log.dto.CrmDtos.CustomerDto;
 import com.pandora.log.dto.CrmDtos.RevenueSummaryDto;
 import com.pandora.log.dto.CrmDtos.UpdateActivityProgressRequest;
@@ -112,7 +115,8 @@ public class CrmService {
         String tier = optional(request.memberTier(), 64, "普通客户");
         String remark = optional(request.remark(), 1000, "");
         String maskedContact = optional(request.maskedContact(), 100, "");
-        validateLinks(request.linkedMallMemberId(), request.linkedTicketCardId());
+        if (blank(request.linkedMallMemberId()) != null || blank(request.linkedTicketCardId()) != null)
+            invalid("请通过核验候选列表关联业务来源");
 
         boolean mayAssign = "FOUNDER".equals(user.roleCode()) || user.hasPermission("crm:all:read");
         Long ownerId = mayAssign && request.ownerId() != null ? request.ownerId() : user.id();
@@ -150,7 +154,9 @@ public class CrmService {
         String tier = optional(request.memberTier(), 64, "普通客户");
         String contact = optional(request.maskedContact(), 100, "");
         String remark = optional(request.remark(), 1000, "");
-        validateLinks(request.linkedMallMemberId(), request.linkedTicketCardId());
+        if (!java.util.Objects.equals(blank(request.linkedMallMemberId()), existing.linkedMallMemberId()) ||
+                !java.util.Objects.equals(blank(request.linkedTicketCardId()), existing.linkedTicketCardId()))
+            invalid("请通过核验候选列表关联业务来源");
         boolean mayAssign = "FOUNDER".equals(user.roleCode()) || user.hasPermission("crm:all:read");
         Long ownerId = mayAssign && request.ownerId() != null ? request.ownerId() : existing.ownerId();
         requireActiveUser(ownerId);
@@ -167,6 +173,105 @@ public class CrmService {
                 departmentId, teamId, sensitive, customerId);
         audit.success("编辑客户", "CRM_CUSTOMER", customerId, AuditTrail.USER, "更新客户档案", List.of());
         history(customerId, user.id(), "CUSTOMER_UPDATED", "更新客户档案");
+        return requireVisibleCustomer(customerId, user);
+    }
+
+    public PageResult<CandidateDto> candidates(Long customerId, String type, String keyword,
+            Integer page, Integer size) {
+        CurrentUser user = context.require();
+        CustomerDto customer = requireVisibleCustomer(customerId, user);
+        PageQuery pq = PageQuery.of(page, size);
+        String selected = upper(type);
+        String search = "%" + (keyword == null ? "" : keyword.trim()) + "%";
+        String from;
+        String where;
+        List<Object> args = new ArrayList<>();
+        if ("OWNER".equals(selected)) {
+            if (!user.hasPermission("crm:owner:assign")) throw new BusinessException(ErrorCode.FORBIDDEN);
+            from = " FROM users u LEFT JOIN departments d ON d.id=u.department_id";
+            where = " WHERE u.status='ACTIVE' AND u.role_code<>'ADMIN' " +
+                    "AND (u.real_name ILIKE ? OR CAST(u.id AS TEXT) ILIKE ?)";
+            args.add(search); args.add(search);
+            if (!"FOUNDER".equals(user.roleCode()) && !user.hasPermission("crm:all:read")) {
+                where += " AND u.department_id=?";
+                args.add(customer.departmentId());
+            }
+            if ("TEAM_LEADER".equals(user.roleCode())) {
+                where += " AND u.team_id=?";
+                args.add(user.teamId());
+            }
+        } else if ("MALL".equals(selected) || "TICKET".equals(selected)) {
+            if (!user.hasPermission("crm:link:write")) throw new BusinessException(ErrorCode.FORBIDDEN);
+            String table = "MALL".equals(selected) ? "crm_mall_members" : "crm_ticket_passes";
+            String key = "MALL".equals(selected) ? "member_id" : "card_id";
+            String linked = "MALL".equals(selected) ? "linked_mall_member_id" : "linked_ticket_card_id";
+            from = " FROM " + table + " s";
+            where = " WHERE s.verified_customer_id=? AND s." + key + " ILIKE ? " +
+                    "AND NOT EXISTS (SELECT 1 FROM crm_customers other WHERE other.id<>? " +
+                    "AND other." + linked + "=s." + key + ")";
+            args.add(customerId); args.add(search); args.add(customerId);
+        } else {
+            invalid("候选类型非法");
+            return null;
+        }
+        Long total = jdbc.queryForObject("SELECT COUNT(*)" + from + where, Long.class, args.toArray());
+        List<Object> paged = new ArrayList<>(args);
+        paged.add(pq.size()); paged.add(pq.offset());
+        String select = "OWNER".equals(selected)
+                ? "SELECT CAST(u.id AS TEXT) AS id,u.real_name AS label,COALESCE(d.name,'') AS detail"
+                : "SELECT s." + ("MALL".equals(selected) ? "member_id" : "card_id") +
+                  " AS id,s." + ("MALL".equals(selected) ? "member_id" : "card_id") +
+                  " AS label,'已核验归属' AS detail";
+        List<CandidateDto> items = jdbc.query(select + from + where + " ORDER BY id LIMIT ? OFFSET ?",
+                (rs, i) -> new CandidateDto(rs.getString("id"), rs.getString("label"),
+                        rs.getString("detail")), paged.toArray());
+        return new PageResult<>(total, pq.page(), pq.size(), items);
+    }
+
+    @Transactional
+    public CustomerDto linkSource(Long customerId, LinkSourceRequest request) {
+        CurrentUser user = require("crm:link:write");
+        CustomerDto customer = requireVisibleCustomer(customerId, user);
+        if (request == null) invalid("关联参数不能为空");
+        String type = upper(request.type());
+        String sourceId = required(request.sourceId(), 100, "来源编号");
+        if (!Set.of("MALL", "TICKET").contains(type)) invalid("来源类型非法");
+        String previous = "MALL".equals(type) ? customer.linkedMallMemberId() : customer.linkedTicketCardId();
+        if (previous != null && !previous.isBlank() && !previous.equals(sourceId))
+            throw new BusinessException(ErrorCode.DATA_CONFLICT);
+        String table = "MALL".equals(type) ? "crm_mall_members" : "crm_ticket_passes";
+        String key = "MALL".equals(type) ? "member_id" : "card_id";
+        String linked = "MALL".equals(type) ? "linked_mall_member_id" : "linked_ticket_card_id";
+        List<Long> verified = jdbc.queryForList("SELECT verified_customer_id FROM " + table +
+                " WHERE " + key + "=? FOR UPDATE", Long.class, sourceId);
+        if (verified.size() != 1 || !customerId.equals(verified.get(0)))
+            invalid("来源不存在或未核验为该客户所有");
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM crm_customers " +
+                "WHERE id<>? AND " + linked + "=?)", Boolean.class, customerId, sourceId)))
+            throw new BusinessException(ErrorCode.DATA_CONFLICT);
+        int changed = jdbc.update("UPDATE crm_customers SET " + linked + "=?,updated_at=now() " +
+                "WHERE id=? AND (" + linked + " IS NULL OR " + linked + "=?)", sourceId, customerId, sourceId);
+        if (changed != 1) throw new BusinessException(ErrorCode.DATA_CONFLICT);
+        audit.success("关联业务来源", "CRM_CUSTOMER", customerId, AuditTrail.USER, type + " " + sourceId, List.of());
+        history(customerId, user.id(), "SOURCE_LINKED", type + " " + sourceId);
+        return requireVisibleCustomer(customerId, user);
+    }
+
+    @Transactional
+    public CustomerDto assignOwner(Long customerId, AssignOwnerRequest request) {
+        CurrentUser user = require("crm:owner:assign");
+        CustomerDto customer = requireVisibleCustomer(customerId, user);
+        if (request == null || request.ownerId() == null) invalid("负责人不能为空");
+        Long ownerId = request.ownerId();
+        UserOrg owner = requireActiveUser(ownerId);
+        if (!"FOUNDER".equals(user.roleCode()) && !user.hasPermission("crm:all:read") &&
+                !java.util.Objects.equals(customer.departmentId(), owner.departmentId()))
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        jdbc.update("UPDATE crm_customers SET owner_id=?,department_id=?,team_id=?,updated_at=now() WHERE id=?",
+                ownerId, owner.departmentId(), owner.teamId(), customerId);
+        audit.success("分配客户负责人", "CRM_CUSTOMER", customerId, AuditTrail.USER,
+                "负责人 " + ownerId, List.of());
+        history(customerId, user.id(), "OWNER_ASSIGNED", "负责人 " + ownerId);
         return requireVisibleCustomer(customerId, user);
     }
 

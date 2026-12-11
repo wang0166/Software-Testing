@@ -47,6 +47,7 @@ const navigation = [
   { to: '/service-approvals', label: '客户服务审批', icon: 'review', access: CRM_ACCESS.services },
   { to: '/offline-finance', label: '线下订单与财务', icon: 'receipt', access: CRM_ACCESS.finance },
   { to: '/mall-imports', label: '商城订单导入', icon: 'upload', access: CRM_ACCESS.imports },
+  { to: '/contract-reviews', label: '劳动合同审核', icon: 'review', access: ['hr:contract:review'] },
 ] as const;
 
 export function Layout({ children, access }: { children: React.ReactNode; access?: readonly string[] }) {

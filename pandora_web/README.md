@@ -18,7 +18,7 @@ npm run dev
 ```dotenv
 VITE_API_BASE=/api
 VITE_USE_MOCK=false
-VITE_PROXY_TARGET=http://localhost:8080
+VITE_PROXY_TARGET=http://127.0.0.1:8080
 ```
 
 `/api` 通过 Vite 代理访问后端。管理员密码由后端 `ADMIN_INIT_PASSWORD` 初始化，不在前端预置。个人 `.env.local` 不应随本次改动提交；此文件历史上已被跟踪，不能只靠忽略规则阻止提交。

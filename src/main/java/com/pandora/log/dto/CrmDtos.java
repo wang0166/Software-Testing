@@ -25,6 +25,10 @@ public final class CrmDtos {
             Long ownerId, Long departmentId, Long teamId, Boolean sensitive) {
     }
 
+    public record CandidateDto(String id, String label, String detail) {}
+    public record LinkSourceRequest(String type, String sourceId) {}
+    public record AssignOwnerRequest(Long ownerId) {}
+
     public record MallOrderDto(String orderNumber, String productSummary,
             long amountFen, OffsetDateTime orderedAt, String status,
             Long id, Long customerId, String orderNo, String itemSummary,
@@ -41,7 +45,9 @@ public final class CrmDtos {
     public record RedeemBenefitRequest(Long activityId, String activityTitle, String note) {}
     public record ContractFileDto(Long id, String fileName, OffsetDateTime uploadedAt,
             String archiveStatus, String url, Long employeeId, String fileType,
-            String status, String downloadUrl) {}
+            String status, String downloadUrl, Long uploadedBy, String uploadedByName,
+            Long reviewedBy, String reviewedByName, OffsetDateTime reviewedAt,
+            String reviewNote, long version) {}
 
     public record BenefitDto(
             Long id, Long customerId, String title, int total, int used,

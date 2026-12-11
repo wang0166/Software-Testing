@@ -152,6 +152,13 @@ test('403 不清登录，500、网络和业务失败不返回模拟成功', asyn
   await assert.rejects(request('/test'), /网络异常/);
 });
 
+test('代理无法连接后端时提示检查服务，保留后端的登录错误', async () => {
+  globalThis.fetch = async () => new Response('Bad Gateway', { status: 502 });
+  await assert.rejects(api.login('admin', 'test-only'), /后端是否已启动及 \/api 代理配置/);
+  globalThis.fetch = async () => response(null, 401, 40101);
+  await assert.rejects(api.login('admin', 'test-only'), /测试错误/);
+});
+
 test('过期响应清理令牌、用户与权限，并通知页面重新登录', async () => {
   setTokens('test', 'test-refresh'); memory.set('pandora-role', 'ADMIN'); memory.set('pandora-permissions', '["user:manage"]');
   let expired = false;

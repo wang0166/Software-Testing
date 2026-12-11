@@ -322,7 +322,7 @@ class CrmContractDocument {
     return CrmContractDocument(id: textOf(j['id']),
       employeeId: textOf(j['employeeId']), fileName: textOf(j['fileName']),
       fileType: textOf(j['fileType']), uploadedAt: textOf(j['uploadedAt']),
-      status: textOf(j['status'], 'ARCHIVED'),
+      status: textOf(j['status'], 'MISSING'),
       downloadUrl: textOf(j['downloadUrl']));
   }
 }

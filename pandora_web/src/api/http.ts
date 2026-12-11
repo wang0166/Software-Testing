@@ -120,7 +120,10 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   // HTTP 层失败：优先保留后端业务错误，不把失败替换为假数据。
   if (!res.ok) {
     const code = body?.code ?? res.status;
-    const msg = body?.message || CODE_TEXT[code] || `请求失败（HTTP ${res.status}）`;
+    const msg = body?.message || CODE_TEXT[code] ||
+      (!body && res.status >= 500 ? '后端服务暂不可用，请检查后端是否已启动及 /api 代理配置' :
+        !body && res.status === 404 ? '接口地址不存在，请检查 /api 代理配置' :
+          `请求失败（HTTP ${res.status}）`);
     throw new ApiError(res.status, code, msg, field);
   }
   if (!body || typeof body.code !== 'number' || !Object.prototype.hasOwnProperty.call(body, 'data')) {

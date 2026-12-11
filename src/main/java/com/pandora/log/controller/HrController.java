@@ -22,6 +22,7 @@ import com.pandora.log.dto.CrmDtos.CreateEmployeeArchiveRequest;
 import com.pandora.log.dto.CrmDtos.EmployeeArchiveDto;
 import com.pandora.log.dto.CrmDtos.ContractFileDto;
 import com.pandora.log.service.HrService;
+import com.pandora.log.service.HrService.ContractReviewRequest;
 import com.pandora.log.service.ContractLinkSigner;
 
 @RestController
@@ -68,6 +69,18 @@ public class HrController {
     public ApiResponse<ContractFileDto> uploadContract(@PathVariable Long id,
             @RequestPart("file") MultipartFile file) {
         return ApiResponse.success(service.uploadContract(id, file));
+    }
+
+    @GetMapping("/contracts/pending")
+    public ApiResponse<PageResult<ContractFileDto>> pendingContracts(
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.pendingContracts(page, size));
+    }
+
+    @PostMapping("/employees/{id}/contracts/{fileId}/review")
+    public ApiResponse<ContractFileDto> reviewContract(@PathVariable Long id,
+            @PathVariable Long fileId, @RequestBody ContractReviewRequest request) {
+        return ApiResponse.success(service.reviewContract(id, fileId, request));
     }
 
     @GetMapping("/employees/{id}/contracts/{fileId}/content")
