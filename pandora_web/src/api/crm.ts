@@ -29,7 +29,7 @@ export interface ReviewRow {
   status: ReviewStatus; type: ReviewType | null; amountFen: number | null; orderNumber: string | null;
 }
 export interface ReviewDetail extends ReviewRow {
-  version: number; reason: string; targetSummary: string;
+  version: number; reason: string; targetId?: string; targetSummary: string;
   history: { action: string; operatorName: string; at: string; note: string; source?: string }[];
   attachments: { id: string; fileName: string }[];
 }
@@ -130,7 +130,8 @@ function reviewDetail(value: unknown, kind: ReviewKind, id: string): ReviewDetai
     if (!attachmentId) throw new Error('附件编号无效');
     return { id: attachmentId, fileName: entry.fileName };
   });
-  return { ...item, version: value.version, targetSummary: value.targetSummary, reason: value.reason, history, attachments };
+  return { ...item, version: value.version, targetId: typeof value.targetId === 'string' ? value.targetId : undefined,
+    targetSummary: value.targetSummary, reason: value.reason, history, attachments };
 }
 function importBatch(value: unknown, id?: string): ImportBatch {
   const invalid = '导入批次的编号、状态或统计数据不完整，请重新核对';
@@ -175,11 +176,12 @@ export const crm = {
   async reviewDetail(kind: ReviewKind, id: string) {
     return reviewDetail(await get(itemPath(reviewPaths[kind], id)), kind, id);
   },
-  async review(kind: ReviewKind, id: string, version: number, decision: ReviewDecision, note: string) {
+  async review(kind: ReviewKind, id: string, version: number, decision: ReviewDecision, note: string,
+    details: { quantity?: number; benefitName?: string; validUntil?: string } = {}) {
     const reason = note.trim();
     if (decision === 'REJECT' && !reason) throw new Error('请填写驳回理由');
     if (reason.length > REVIEW_NOTE_LIMIT) throw new Error('审核意见最多 200 字');
-    const result = await post<unknown>(itemPath(reviewPaths[kind], id) + '/review', { version, decision, reason });
+    const result = await post<unknown>(itemPath(reviewPaths[kind], id) + '/review', { version, decision, reason, ...details });
     if (!isObject(result) || idValue(result.id) !== id || result.status !== (decision === 'APPROVE' ? 'APPROVED' : 'REJECTED') ||
         !isCount(result.version) || result.version <= version) throw new Error('审批结果未能确认，请刷新详情后核对');
   },

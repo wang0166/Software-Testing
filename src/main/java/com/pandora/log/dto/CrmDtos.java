@@ -26,17 +26,22 @@ public final class CrmDtos {
     }
 
     public record MallOrderDto(String orderNumber, String productSummary,
-            long amountFen, OffsetDateTime orderedAt, String status) {}
+            long amountFen, OffsetDateTime orderedAt, String status,
+            Long id, Long customerId, String orderNo, String itemSummary,
+            OffsetDateTime createdAt) {}
     public record TicketUseDto(Long id, String eventName, OffsetDateTime usedAt, Long activityId) {}
     public record TicketPassDto(String cardId, String tier, LocalDate validFrom,
             LocalDate validUntil, int totalCount, int usedCount, int remainingCount,
-            List<TicketUseDto> history) {}
+            List<TicketUseDto> history, String id, String cardNo, String status,
+            List<TicketUseDto> usages) {}
     public record BenefitRedemptionDto(Long id, Long benefitId, String benefitName,
             OffsetDateTime redeemedAt, Long operatorId, String operatorName,
-            Long activityId, String activityName, String note) {}
-    public record RedeemBenefitRequest(Long activityId, String note) {}
+            Long activityId, String activityName, String note, boolean corrected,
+            String benefitTitle, String activityTitle) {}
+    public record RedeemBenefitRequest(Long activityId, String activityTitle, String note) {}
     public record ContractFileDto(Long id, String fileName, OffsetDateTime uploadedAt,
-            String archiveStatus, String url) {}
+            String archiveStatus, String url, Long employeeId, String fileType,
+            String status, String downloadUrl) {}
 
     public record BenefitDto(
             Long id, Long customerId, String title, int total, int used,
@@ -54,6 +59,12 @@ public final class CrmDtos {
             String status, List<Long> participantIds, String note,
             Long revenueAmountFen) {
     }
+
+    public record UpdateActivityProgressRequest(String status, String note) {}
+    public record UpdateActivityRequest(Long customerId, String title, LocalDate date,
+            String status, List<Long> participantIds, String note) {}
+    public record AuditEntryDto(String action, String operatorName,
+            OffsetDateTime createdAt, String summary, String source) {}
 
     public record RevenueSummaryDto(
             String month, long totalAmountFen, long orderCount,
