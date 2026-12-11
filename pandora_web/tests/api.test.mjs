@@ -6,14 +6,46 @@ import { createDebugBackend } from './debug-fixture.mjs';
 
 // 将浏览器模块打包为独立测试入口，不依赖新增测试框架。
 const outfile = resolve('dist/tests/api-bundle.mjs');
-await build({ stdin: { contents: "export * from './src/api/client'; export * from './src/api/http'; export * from './src/api/capabilities'; export * from './src/api/debug'; export * from './src/api/debugAutomation'; export * from './src/utils/matterTime'; export * from './src/utils/identity'; export { nameError, passwordError, generateStrongPassword } from './src/utils/userValidation';", resolveDir: process.cwd() },
+await build({ stdin: { contents: "export * from './src/api/client'; export * from './src/api/http'; export * from './src/api/capabilities'; export * from './src/api/debug'; export * from './src/api/debugAutomation'; export * from './src/api/employeeHandover'; export { toCSV } from './src/utils/export'; export * from './src/utils/matterTime'; export * from './src/utils/identity'; export { nameError, passwordError, generateStrongPassword } from './src/utils/userValidation';", resolveDir: process.cwd() },
   bundle: true, platform: 'node', format: 'esm', outfile, define: { 'import.meta.env': '{"DEV":true,"VITE_API_BASE":"/api","VITE_USE_MOCK":"false"}' } });
-const { api, request, requestPage, setTokens, getToken, setMockMode, supports, BACKEND_CAPABILITIES, mockTeams, mockUsers, formatMatterTime, splitMatterTime, nameError, passwordError, generateStrongPassword, DEBUG_ENDPOINTS, redactDebugData, runAutomaticDebug } = await import(new URL('../dist/tests/api-bundle.mjs', import.meta.url));
+const { api, request, requestPage, setTokens, getToken, setMockMode, supports, BACKEND_CAPABILITIES, mockTeams, mockUsers, formatMatterTime, splitMatterTime, nameError, passwordError, generateStrongPassword, DEBUG_ENDPOINTS, redactDebugData, runAutomaticDebug, getEmployeeDisableCheck, toCSV } = await import(new URL('../dist/tests/api-bundle.mjs', import.meta.url));
 const memory = new Map();
 globalThis.localStorage = { getItem: key => memory.get(key) ?? null, setItem: (key, value) => memory.set(key, String(value)), removeItem: key => memory.delete(key) };
 globalThis.window = new EventTarget();
 const response = (data, status = 200, code = 0) => new Response(JSON.stringify({ code, message: code ? '测试错误' : 'ok', data }), { status });
 beforeEach(() => { memory.clear(); Object.assign(BACKEND_CAPABILITIES, { users: true, organization: true, audits: true, matterWrite: true }); globalThis.fetch = async () => { throw new Error('测试不允许真实联网'); }; });
+
+test('停用预检按员工获取待交接任务数和当前交接单', async () => {
+  let result = { userId: 42, pendingTaskCount: 0, handover: null };
+  globalThis.fetch = async (path, options) => {
+    assert.equal(path, '/api/users/42/disable-check');
+    assert.equal(options.method ?? 'GET', 'GET');
+    assert.equal(options.cache, 'no-store');
+    return response(result);
+  };
+  assert.deepEqual(await getEmployeeDisableCheck('42'), { pendingTaskCount: 0, handover: null });
+  result = { userId: '42', pendingTaskCount: 2, handover: { id: '301', originalUserId: 42, recipientId: 47, recipientName: '接收人甲', status: 'PENDING' } };
+  assert.deepEqual(await getEmployeeDisableCheck('42'), {
+    pendingTaskCount: 2,
+    handover: { id: '301', originalUserId: '42', recipientId: '47', recipientName: '接收人甲', status: 'PENDING' },
+  });
+});
+
+test('停用预检失败或数据不完整不会被当成无任务', async () => {
+  const valid = { userId: 42, pendingTaskCount: 0, handover: null };
+  globalThis.fetch = async () => response(null, 404, 40401);
+  await assert.rejects(getEmployeeDisableCheck('42'), /停用预检接口/);
+  for (const result of [
+    { ...valid, userId: 43 }, { ...valid, pendingTaskCount: null },
+    { ...valid, pendingTaskCount: -1 }, { ...valid, pendingTaskCount: '0' },
+    { ...valid, handover: undefined },
+    { ...valid, handover: { id: 301, originalUserId: 43, recipientId: 47, recipientName: '接收人甲', status: 'COMPLETED' } },
+    { ...valid, handover: { id: 301, originalUserId: 42, recipientId: 47, recipientName: '', status: 'PENDING' } },
+  ]) {
+    globalThis.fetch = async () => response(result);
+    await assert.rejects(getEmployeeDisableCheck('42'), /预检|交接/);
+  }
+});
 
 test('默认启用已交付接口，显式关闭能力后不会发请求或转入演示', async () => {
   let calls = 0;
@@ -180,6 +212,30 @@ test('用户详情与列表保留扩展资料，同时丢弃响应中的凭据�
       assert.equal(item.departmentId, '2'); assert.equal(item.teamId, '3');
     }
   } finally { BACKEND_CAPABILITIES.users = false; }
+});
+
+test('用户列表拒绝与部门或团队筛选不符的整页结果', async () => {
+  const member = { id: 81, username: 'test_member', realName: '测试成员', role: 'EMPLOYEE', status: 'ACTIVE', departmentId: 5, teamId: 12 };
+  let items = [member];
+  globalThis.fetch = async url => {
+    const query = new URL(url, 'http://test').searchParams;
+    assert.equal(query.get('departmentId'), '5');
+    assert.equal(query.get('teamId'), '12');
+    return response({ items, page: 1, size: 20, total: items.length });
+  };
+  const matches = await api.listUsers({ departmentId: '5', teamId: '12' });
+  assert.equal(matches.items[0].id, '81');
+  items = [member, { ...member, id: 82, departmentId: 6 }];
+  await assert.rejects(api.listUsers({ departmentId: '5', teamId: '12' }), /部门归属/);
+  items = [{ ...member, teamId: null }];
+  await assert.rejects(api.listUsers({ departmentId: '5', teamId: '12' }), /团队归属/);
+  items = [];
+  assert.equal((await api.listUsers({ departmentId: '5', teamId: '12' })).total, 0);
+});
+
+test('用户 CSV 保护可能被识别成公式的文本并保留字段边界', () => {
+  const text = toCSV([['账号', '研发, 一组', '名称含"引号"'], ['=研发组', '  ＋预览组', '-已停用', '@示例', '\t测试', '\n测试']]);
+  assert.equal(text, '"账号","研发, 一组","名称含""引号"""\r\n"\t=研发组","\t  ＋预览组","\t-已停用","\t@示例","\t\t测试","\t\n测试"');
 });
 
 test('团队查询传稳定 ID、搜索与分页，真实模式不混入本地演示成员', async () => {
@@ -592,7 +648,7 @@ test('正式构建忽略演示缓存与环境开关，仍要求服务端认证',
   assert.equal(production.isMock(), false);
 });
 
-test('联调清单覆盖管理员页面实际使用的全部方法与路径', async () => {
+test('联调清单与受测管理员接口的方法和路径一致', async () => {
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
     const method = init.method ?? 'GET', path = new URL(url, 'http://test').pathname;
@@ -632,7 +688,7 @@ test('自动联调报告隐藏嵌套个人字段、凭据和敏感字段变化',
   assert.equal(redactDebugData('接口错误 fixture-password', ['fixture-password']), '接口错误 [已隐藏]');
 });
 
-test('一键联调自动覆盖全部接口并回查，测试结束保留当前会话和原业务数据', async () => {
+test('隔离联调执行清单中的接口并回查，收尾后保留原会话和原业务数据', async () => {
   const backend = createDebugBackend(); globalThis.fetch = backend.fetch;
   setTokens('original-administrator', 'original-refresh');
   const original = structuredClone({ admin: backend.state.users.get(1), employee: backend.state.users.get(2), department: backend.state.departments.get(10), team: backend.state.teams.get(20), matter: backend.state.matters.get(30) });

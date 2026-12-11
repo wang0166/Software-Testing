@@ -85,9 +85,10 @@ async function parse(res: Response): Promise<Envelope<unknown> | null> {
   try { return (await res.json()) as Envelope<unknown>; } catch { return null; }
 }
 
-/** 统一请求：带 Bearer、解包 data、HTTP+code 双重判错 */
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> | undefined) };
+async function send(path: string, init: RequestInit) {
+  // FormData 的边界由浏览器生成。
+  const headers: Record<string, string> = { ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    ...(init.headers as Record<string, string> | undefined) };
   const token = getToken();
   const publicAuth = ['/auth/login', '/auth/refresh'].includes(path);
   if (token && !publicAuth) headers.Authorization = `Bearer ${token}`;
@@ -99,14 +100,23 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(0, 0, '网络异常，请检查连接后重试');
   }
 
-  const body = await parse(res);
-  const details = body?.data;
-  const field = details && typeof details === 'object' && 'field' in details && typeof details.field === 'string' ? details.field : undefined;
-  const expired = !publicAuth && (res.status === 401 || body?.code === 40102 || body?.code === 40104);
-  if (expired) {
+  return { res, publicAuth };
+}
+
+function checkSession(res: Response, publicAuth: boolean, body?: Envelope<unknown> | null) {
+  if (!publicAuth && (res.status === 401 || body?.code === 40102 || body?.code === 40104)) {
     clearTokens();
     window.dispatchEvent(new Event('pandora-session-expired'));
   }
+}
+
+/** 统一请求：带 Bearer、解包 data、HTTP+code 双重判错 */
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { res, publicAuth } = await send(path, init);
+  const body = await parse(res);
+  const details = body?.data;
+  const field = details && typeof details === 'object' && 'field' in details && typeof details.field === 'string' ? details.field : undefined;
+  checkSession(res, publicAuth, body);
   // HTTP 层失败：优先保留后端业务错误，不把失败替换为假数据。
   if (!res.ok) {
     const code = body?.code ?? res.status;
@@ -121,6 +131,19 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     throw new ApiError(res.status, body.code, body.message || CODE_TEXT[body.code] || '操作失败', field);
   }
   return body.data as T;
+}
+
+export async function requestFile(path: string): Promise<Blob> {
+  const { res, publicAuth } = await send(path, { cache: 'no-store', redirect: 'error' });
+  const contentType = res.headers.get('Content-Type') ?? '';
+  if (!res.ok || !contentType || /json|html/i.test(contentType)) {
+    const body = await parse(res);
+    checkSession(res, publicAuth, body);
+    throw new ApiError(res.status, body?.code ?? res.status, (body?.code ? body.message : '') || '服务器未返回有效附件');
+  }
+  const file = await res.blob();
+  if (!file.size) throw new Error('服务器返回的附件为空');
+  return file;
 }
 
 /** 分页请求：文档规定 data 是 { items, page, size, total } */

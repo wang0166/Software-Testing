@@ -1,5 +1,10 @@
 export function toCSV(rows: string[][]) {
-  return rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  return rows.map(row => row.map(value => {
+    const text = String(value);
+    // 用户名单供表格软件查看，制表符放在引号内，避免 Excel 把名称当成公式执行。
+    const needsTextPrefix = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/u.test(text);
+    return `"${needsTextPrefix ? '\t' : ''}${text.replace(/"/g, '""')}"`;
+  }).join(',')).join('\r\n');
 }
 
 export function downloadCSV(filename: string, rows: string[][]) {
