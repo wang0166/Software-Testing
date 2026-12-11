@@ -33,12 +33,15 @@ public class HrService {
     private final CurrentUserContext context;
     private final AuditTrail audit;
     private final CrmService crm;
+    private final ContractLinkSigner links;
 
-    public HrService(JdbcTemplate jdbc, CurrentUserContext context, AuditTrail audit, CrmService crm) {
+    public HrService(JdbcTemplate jdbc, CurrentUserContext context, AuditTrail audit,
+            CrmService crm, ContractLinkSigner links) {
         this.jdbc = jdbc;
         this.context = context;
         this.audit = audit;
         this.crm = crm;
+        this.links = links;
     }
 
     public PageResult<EmployeeArchiveDto> employees(String keyword, Long departmentId, String role,
@@ -132,10 +135,11 @@ public class HrService {
         PageQuery pq = PageQuery.of(page, size);
         Long total = jdbc.queryForObject("SELECT COUNT(*) FROM hr_contract_files WHERE employee_id=?",
                 Long.class, employeeId);
-        List<ContractFileDto> items = jdbc.query("SELECT id,file_name,uploaded_at,archive_status FROM hr_contract_files " +
+        List<ContractFileDto> items = jdbc.query("SELECT id,file_name,content_type,uploaded_at,archive_status FROM hr_contract_files " +
                         "WHERE employee_id=? ORDER BY uploaded_at DESC,id DESC LIMIT ? OFFSET ?",
                 (rs, i) -> contractDto(employeeId, rs.getLong("id"), rs.getString("file_name"),
-                        rs.getObject("uploaded_at", OffsetDateTime.class), rs.getString("archive_status")),
+                        rs.getString("content_type"), rs.getObject("uploaded_at", OffsetDateTime.class),
+                        rs.getString("archive_status")),
                 employeeId, pq.size(), pq.offset());
         return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
     }
@@ -181,13 +185,18 @@ public class HrService {
                 "contract_archive_status='ARCHIVED',updated_by=EXCLUDED.updated_by,updated_at=now()",
                 employeeId, user.id());
         audit.success("归档员工合同", "HR_EMPLOYEE", employeeId, AuditTrail.USER, "上传合同材料", List.of());
-        return jdbc.queryForObject("SELECT id,file_name,uploaded_at,archive_status FROM hr_contract_files WHERE id=?",
+        return jdbc.queryForObject("SELECT id,file_name,content_type,uploaded_at,archive_status FROM hr_contract_files WHERE id=?",
                 (rs, i) -> contractDto(employeeId, rs.getLong("id"), rs.getString("file_name"),
-                        rs.getObject("uploaded_at", OffsetDateTime.class), rs.getString("archive_status")), id);
+                        rs.getString("content_type"), rs.getObject("uploaded_at", OffsetDateTime.class),
+                        rs.getString("archive_status")), id);
     }
 
     public ContractContent contractContent(Long employeeId, Long fileId) {
-        CurrentUser user = require("hr:contract:read");
+        return contractContentForUser(employeeId, fileId, require("hr:contract:read"));
+    }
+
+    public ContractContent contractContentForUser(Long employeeId, Long fileId, CurrentUser user) {
+        if (!user.hasPermission("hr:contract:read")) throw new BusinessException(ErrorCode.FORBIDDEN);
         requireEmployee(employeeId, user);
         List<ContractContent> rows = jdbc.query("SELECT content_type,content FROM hr_contract_files " +
                         "WHERE id=? AND employee_id=?",
@@ -196,10 +205,11 @@ public class HrService {
         return rows.get(0);
     }
 
-    private ContractFileDto contractDto(Long employeeId, Long id, String name,
+    private ContractFileDto contractDto(Long employeeId, Long id, String name, String fileType,
             OffsetDateTime uploadedAt, String status) {
-        return new ContractFileDto(id, name, uploadedAt, status,
-                "/api/hr/employees/" + employeeId + "/contracts/" + id + "/content");
+        String url = "/api/hr/employees/" + employeeId + "/contracts/" + id + "/content";
+        return new ContractFileDto(id, name, uploadedAt, status, url,
+                employeeId, fileType, status, links.url(employeeId, id, context.require().id()));
     }
 
     private static boolean starts(byte[] bytes, byte[] prefix) {

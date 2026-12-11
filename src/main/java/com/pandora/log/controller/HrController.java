@@ -22,14 +22,17 @@ import com.pandora.log.dto.CrmDtos.CreateEmployeeArchiveRequest;
 import com.pandora.log.dto.CrmDtos.EmployeeArchiveDto;
 import com.pandora.log.dto.CrmDtos.ContractFileDto;
 import com.pandora.log.service.HrService;
+import com.pandora.log.service.ContractLinkSigner;
 
 @RestController
 @RequestMapping("/api/hr")
 public class HrController {
     private final HrService service;
+    private final ContractLinkSigner links;
 
-    public HrController(HrService service) {
+    public HrController(HrService service, ContractLinkSigner links) {
         this.service = service;
+        this.links = links;
     }
 
     @GetMapping("/employees")
@@ -72,6 +75,18 @@ public class HrController {
         HrService.ContractContent file = service.contractContent(id, fileId);
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
                 "inline; filename=\"contract-" + fileId + "\"")
+                .contentType(MediaType.parseMediaType(file.contentType())).body(file.bytes());
+    }
+
+    @GetMapping("/contract-links/{employeeId}/{fileId}")
+    public ResponseEntity<byte[]> signedContractContent(@PathVariable Long employeeId,
+            @PathVariable Long fileId, @RequestParam Long u, @RequestParam Integer v,
+            @RequestParam Long e, @RequestParam String sig) {
+        var user = links.verify(employeeId, fileId, u, v, e, sig);
+        HrService.ContractContent file = service.contractContentForUser(employeeId, fileId, user);
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
+                "inline; filename=\"contract-" + fileId + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
                 .contentType(MediaType.parseMediaType(file.contentType())).body(file.bytes());
     }
 }

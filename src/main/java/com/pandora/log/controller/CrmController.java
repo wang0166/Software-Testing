@@ -23,6 +23,8 @@ import com.pandora.log.dto.CrmDtos.MallOrderDto;
 import com.pandora.log.dto.CrmDtos.TicketPassDto;
 import com.pandora.log.dto.CrmDtos.BenefitRedemptionDto;
 import com.pandora.log.dto.CrmDtos.RedeemBenefitRequest;
+import com.pandora.log.dto.CrmDtos.UpdateActivityRequest;
+import com.pandora.log.dto.CrmDtos.AuditEntryDto;
 import com.pandora.log.service.CrmService;
 
 @RestController
@@ -91,6 +93,24 @@ public class CrmController {
     @PostMapping("/activities")
     public ApiResponse<ActivityDto> createActivity(@RequestBody CreateActivityRequest request) {
         return ApiResponse.success(service.createActivity(request));
+    }
+
+    @PutMapping("/activities/{activityId}/progress")
+    public ApiResponse<ActivityDto> updateActivityProgress(@PathVariable Long activityId,
+            @RequestBody com.pandora.log.dto.CrmDtos.UpdateActivityProgressRequest request) {
+        return ApiResponse.success(service.updateActivityProgress(activityId, request));
+    }
+
+    @PutMapping("/activities/{activityId}")
+    public ApiResponse<ActivityDto> updateActivity(@PathVariable Long activityId,
+            @RequestBody UpdateActivityRequest request) {
+        return ApiResponse.success(service.updateActivity(activityId, request));
+    }
+
+    @GetMapping("/customers/{customerId}/audit")
+    public ApiResponse<PageResult<AuditEntryDto>> customerAudit(@PathVariable Long customerId,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.customerAudit(customerId, page, size));
     }
 
     @GetMapping("/revenue/summary")

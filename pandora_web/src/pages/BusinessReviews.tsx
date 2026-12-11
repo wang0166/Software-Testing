@@ -95,6 +95,9 @@ function ReviewDialog({ kind, id, onClose, onReviewed }: { kind: ReviewKind; id:
   const detail = useAsync(() => crm.reviewDetail(kind, id), [kind, id]);
   const [decision, setDecision] = useState<ReviewDecision>('APPROVE');
   const [note, setNote] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [benefitName, setBenefitName] = useState('');
+  const [validUntil, setValidUntil] = useState('');
   const [error, setError] = useState('');
   const [working, setWorking] = useState(false);
   const [loadingFile, setLoadingFile] = useState('');
@@ -107,13 +110,28 @@ function ReviewDialog({ kind, id, onClose, onReviewed }: { kind: ReviewKind; id:
   const review = async () => {
     if (!item || !canReview || pending.current) return;
     if (decision === 'REJECT' && !note.trim()) { setError('请填写驳回理由'); return; }
+    const details: { quantity?: number; benefitName?: string; validUntil?: string } = {};
+    if (decision === 'APPROVE' && item.type === 'BENEFIT_CONFIG') {
+      const count = Number(quantity);
+      if (!Number.isSafeInteger(count) || count < 1 || count > 10000) { setError('请填写 1–10000 的权益次数'); return; }
+      if (!item.targetId && !benefitName.trim()) { setError('请填写新增权益名称'); return; }
+      details.quantity = count;
+      if (benefitName.trim()) details.benefitName = benefitName.trim();
+    }
+    if (decision === 'APPROVE' && item.type === 'TICKET_RENEWAL') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)) { setError('请选择续期后的到期日'); return; }
+      details.validUntil = validUntil;
+    }
+    if (decision === 'APPROVE' && item.type === 'REDEMPTION_REVERSAL' && !note.trim()) {
+      setError('请填写核销纠错原因'); return;
+    }
     pending.current = true;
     setWorking(true);
     setError('');
     try {
       const label = decision === 'APPROVE' ? '通过' : '驳回';
       if (!await confirm({ title: '确认' + label + '？', desc: item.customerName + ' · ' + item.title, okText: label, danger: decision === 'REJECT' })) return;
-      await crm.review(kind, id, item.version, decision, note);
+      await crm.review(kind, id, item.version, decision, note, details);
       setNote('');
       toast.push('ok', '审核已' + label);
       detail.reload();
@@ -173,6 +191,12 @@ function ReviewDialog({ kind, id, onClose, onReviewed }: { kind: ReviewKind; id:
           <label>{decision === 'REJECT' ? '驳回理由' : '审核意见（选填）'}
             <textarea className="pd-input" value={note} maxLength={REVIEW_NOTE_LIMIT} required={decision === 'REJECT'} onChange={event => { setNote(event.target.value); setError(''); }} />
           </label>
+          {decision === 'APPROVE' && item.type === 'BENEFIT_CONFIG' && <>
+            <label>核准权益次数<input className="pd-input" type="number" min="1" max="10000" step="1" value={quantity} onChange={event => { setQuantity(event.target.value); setError(''); }} /></label>
+            {!item.targetId && <label>新增权益名称<input className="pd-input" maxLength={200} value={benefitName} onChange={event => { setBenefitName(event.target.value); setError(''); }} /></label>}
+          </>}
+          {decision === 'APPROVE' && item.type === 'TICKET_RENEWAL' &&
+            <label>续期后的到期日<input className="pd-input" type="date" value={validUntil} onChange={event => { setValidUntil(event.target.value); setError(''); }} /></label>}
         </fieldset>
       </form>}
     </>}
