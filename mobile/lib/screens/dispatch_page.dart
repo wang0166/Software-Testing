@@ -119,10 +119,7 @@ class _DispatchPageState extends State<DispatchPage> {
     appBar: AppBar(title: Text(widget.editing == null ? '创建派发任务' : '编辑我发布的任务')),
     body: FutureBuilder<List<UserProfile>>(future: members, builder: (context, snap) => ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 22), children: [
-        BusinessHeading(title: widget.editing == null ? '任务派发申请' : '修改任务申请',
-          subtitle: widget.editing == null ? '提交给申请人的直属上级审核'
-            : widget.editing!.isRequest ? '修改待审派发申请' : '修改申请审核后生效'),
-        const SizedBox(height: 14),
+        const SizedBox(height: 4),
         TextField(controller: title, maxLength: 200, decoration: const InputDecoration(labelText: '任务标题')),
         const SizedBox(height: 9),
         TextField(controller: detail, minLines: 3, maxLines: 5, decoration: const InputDecoration(labelText: '任务内容')),

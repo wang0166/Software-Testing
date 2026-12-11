@@ -57,7 +57,9 @@ List<GanttTaskSpan> buildGanttSpans(
     if (deadline == null) continue;
     final realStart = parseGanttDate(task.startDate);
     final start = realStart ?? deadline;
-    if (deadline.isBefore(start) || start.isAfter(to) || deadline.isBefore(from)) {
+    if (deadline.isBefore(start) ||
+        start.isAfter(to) ||
+        deadline.isBefore(from)) {
       continue;
     }
     final clippedStart = start.isBefore(from) ? from : start;
@@ -78,7 +80,6 @@ List<GanttTaskSpan> buildGanttSpans(
   return result;
 }
 
-
 /// Assign every weekly task span to a non-overlapping display lane.
 ///
 /// Previously, the calendar discarded spans that needed a fourth lane.
@@ -90,8 +91,7 @@ List<({GanttTaskSpan span, int lane})> allocateGanttLanes(
   final rows = <({GanttTaskSpan span, int lane})>[];
   for (final span in spans) {
     var lane = 0;
-    while (lane < endByLane.length &&
-        span.startColumn <= endByLane[lane]) {
+    while (lane < endByLane.length && span.startColumn <= endByLane[lane]) {
       lane++;
     }
     if (lane == endByLane.length) endByLane.add(-1);

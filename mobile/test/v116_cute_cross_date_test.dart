@@ -13,9 +13,13 @@ void main() {
 
   test('跨日期移动仅改变日期，颜色、起止时间、状态和其他事项不变', () {
     const todo = DailyTodo(
-      id: 'move', date: '2026-11-30', title: '小熊读书计划',
+      id: 'move',
+      date: '2026-11-30',
+      title: '小熊读书计划',
       colorValue: DailyTodoColors.lilac,
-      startTime: '09:00', endTime: '10:30', completed: true,
+      startTime: '09:00',
+      endTime: '10:30',
+      completed: true,
     );
     const other = DailyTodo(id: 'stay', date: '2026-11-30', title: '保留原位');
     final result = moveDailyTodoToDate([todo, other], 'move', '2026-12-01');
@@ -40,18 +44,20 @@ void main() {
     await const DailyTodoStorage(116).write([
       DailyTodo(id: 'cross', date: from, title: '跨月的可爱计划'),
     ]);
-    await tester.pumpWidget(MaterialApp(theme: pandoraTheme(), home:
-      const Scaffold(body: SizedBox(height: 675,
-        child: DailyTodosCalendar(userId: 116)))));
+    await tester.pumpWidget(MaterialApp(
+        theme: pandoraTheme(),
+        home: const Scaffold(
+            body: SizedBox(
+                height: 675, child: DailyTodosCalendar(userId: 116)))));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('daily_todo_drag_day_cross')), findsOneWidget);
     expect(find.byKey(Key('daily_todo_drop_$target')), findsOneWidget);
     expect(find.byKey(const Key('daily_todo_drag_next_month')), findsOneWidget);
 
-    final drop = tester.widget<DragTarget<String>>(
-      find.byKey(Key('daily_todo_drop_$target')));
-    drop.onAcceptWithDetails!(DragTargetDetails<String>(
-      data: 'cross', offset: Offset.zero));
+    final drop = tester
+        .widget<DragTarget<String>>(find.byKey(Key('daily_todo_drop_$target')));
+    drop.onAcceptWithDetails!(
+        DragTargetDetails<String>(data: 'cross', offset: Offset.zero));
     await tester.pumpAndSettle();
 
     final items = await const DailyTodoStorage(116).read();
@@ -70,7 +76,8 @@ void main() {
       DailyTodo(id: 'overflow-b', date: today, title: '事项乙'),
       DailyTodo(id: 'overflow-c', date: today, title: '事项丙'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 675, child: DailyTodosCalendar(userId: 119)),
     )));
     await tester.pumpAndSettle();
@@ -96,7 +103,8 @@ void main() {
       DailyTodo(id: 'visible-b', date: today, title: '运动计划'),
       DailyTodo(id: 'hidden-c', date: today, title: '整理书包'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 810, child: DailyTodosCalendar(userId: 120)),
     )));
     await tester.pumpAndSettle();
@@ -110,7 +118,7 @@ void main() {
     expect(find.byKey(Key('daily_todo_more_$today')), findsOneWidget);
     expect(find.text('+1'), findsOneWidget);
     final firstDrag = tester.widget<LongPressDraggable<String>>(
-      find.byKey(const Key('daily_todo_drag_calendar_visible-a')));
+        find.byKey(const Key('daily_todo_drag_calendar_visible-a')));
     expect(firstDrag.data, 'visible-a');
     expect(find.byKey(const Key('daily_todo_day_list')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -124,24 +132,26 @@ void main() {
     await const DailyTodoStorage(117).write([
       DailyTodo(id: 'style', date: date, title: '可拖动的小计划'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 990, child: DailyTodosCalendar(userId: 117)),
     )));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('daily_todo_month_grid')), findsOneWidget);
     expect(find.byKey(const Key('daily_todo_week_0')), findsOneWidget);
-    final week = tester.widget<Container>(
-      find.byKey(const Key('daily_todo_week_0')));
+    final week =
+        tester.widget<Container>(find.byKey(const Key('daily_todo_week_0')));
     final weekDecoration = week.decoration! as BoxDecoration;
     expect(weekDecoration.border, isNotNull);
-    final dateCell = tester.widget<Container>(
-      find.byKey(Key('daily_todo_cell_$date')));
+    final dateCell =
+        tester.widget<Container>(find.byKey(Key('daily_todo_cell_$date')));
     final cellDecoration = dateCell.decoration! as BoxDecoration;
     expect(cellDecoration.border, isNull);
     expect(find.byType(GridView), findsNothing);
     expect(find.byKey(const Key('daily_todo_drag_day_style')), findsOneWidget);
-    expect(find.byKey(const Key('daily_todo_drag_calendar_style')), findsOneWidget);
+    expect(find.byKey(const Key('daily_todo_drag_calendar_style')),
+        findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -149,10 +159,11 @@ void main() {
     final theme = pandoraTheme();
     expect(theme.colorScheme.primary, Palette.primary);
     expect(theme.scaffoldBackgroundColor, Palette.paper);
-    await tester.pumpWidget(MaterialApp(theme: theme,
-      home: const Scaffold(body: Center(
-        child: BusinessPanel(title: '任务信息',
-          child: Text('已完成'))))));
+    await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: const Scaffold(
+            body: Center(
+                child: BusinessPanel(title: '任务信息', child: Text('已完成'))))));
     expect(find.text('任务信息'), findsOneWidget);
     expect(find.text('已完成'), findsOneWidget);
     expect(find.byIcon(Icons.auto_awesome_rounded), findsWidgets);

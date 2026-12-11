@@ -33,7 +33,8 @@ class HolidayCalendarService {
     return request;
   }
 
-  Future<HolidayYearLoad> _loadYear(int year, {required bool forceRefresh}) async {
+  Future<HolidayYearLoad> _loadYear(int year,
+      {required bool forceRefresh}) async {
     HolidayYearData? cached;
     DateTime? savedAt;
     SharedPreferences? prefs;
@@ -55,7 +56,9 @@ class HolidayCalendarService {
       savedAt = null;
     }
 
-    if (!forceRefresh && cached != null && savedAt != null &&
+    if (!forceRefresh &&
+        cached != null &&
+        savedAt != null &&
         !now().isBefore(savedAt) &&
         now().difference(savedAt) < refreshInterval) {
       return HolidayYearLoad(data: cached, fromCache: true);
@@ -63,17 +66,20 @@ class HolidayCalendarService {
 
     try {
       final incoming = await fetchYear(year);
-      if (incoming.year != year || incoming.region != 'CN' ||
+      if (incoming.year != year ||
+          incoming.region != 'CN' ||
           incoming.timezone != 'Asia/Shanghai') {
         throw const FormatException('后端返回的节假日地区或年份不一致');
       }
       // "unavailable" means no real holiday source. Never cache a demo stub.
       if (incoming.dataStatus != 'unavailable' && prefs != null) {
         try {
-          await prefs.setString(_cacheKey(year), jsonEncode({
-            'savedAt': now().toIso8601String(),
-            'data': incoming.toJson(),
-          }));
+          await prefs.setString(
+              _cacheKey(year),
+              jsonEncode({
+                'savedAt': now().toIso8601String(),
+                'data': incoming.toJson(),
+              }));
         } catch (_) {
           // Display the successful network result even if persistence fails.
         }
@@ -82,7 +88,7 @@ class HolidayCalendarService {
     } catch (error) {
       if (cached != null) {
         return HolidayYearLoad(
-          data: cached, fromCache: true, stale: true, error: '$error');
+            data: cached, fromCache: true, stale: true, error: '$error');
       }
       return HolidayYearLoad(error: '$error');
     }

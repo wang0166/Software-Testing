@@ -76,7 +76,9 @@ class SelectedHolidayInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final info = day;
-    if (info == null || info.description.isEmpty) return const SizedBox.shrink();
+    if (info == null || info.description.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Row(
       key: const Key('selected_holiday_info'),
       mainAxisSize: MainAxisSize.min,
@@ -85,11 +87,15 @@ class SelectedHolidayInfo extends StatelessWidget {
           HolidayDayBadge(day: info),
           const SizedBox(width: 5),
         ],
-        Flexible(child: Text(info.description,
-          maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontSize: 11, color: Palette.coral, fontWeight: FontWeight.w700,
-          ))),
+        Flexible(
+            child: Text(info.description,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: Palette.coral,
+                  fontWeight: FontWeight.w700,
+                ))),
       ],
     );
   }
@@ -109,9 +115,10 @@ class HolidaySyncNotice extends StatelessWidget {
       child: Row(children: [
         const Icon(Icons.info_outline, color: Palette.muted, size: 15),
         const SizedBox(width: 6),
-        Expanded(child: Text(message,
-          key: const Key('holiday_sync_notice'),
-          style: const TextStyle(fontSize: 11, color: Palette.muted))),
+        Expanded(
+            child: Text(message,
+                key: const Key('holiday_sync_notice'),
+                style: const TextStyle(fontSize: 11, color: Palette.muted))),
         if (retry != null)
           TextButton(
             onPressed: retry,

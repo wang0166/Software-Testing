@@ -11,16 +11,24 @@ void main() {
     late Uri requested;
     final client = MockClient((request) async {
       requested = request.url;
-      return http.Response(jsonEncode({
-        'code': 0, 'message': 'ok',
-        'data': {
-          'year': 2027, 'region': 'CN', 'timezone': 'Asia/Shanghai',
-          'dataStatus': 'not_published', 'lastSyncedAt': '', 'days': [],
-        },
-      }), 200, headers: {'content-type': 'application/json; charset=utf-8'});
+      return http.Response(
+          jsonEncode({
+            'code': 0,
+            'message': 'ok',
+            'data': {
+              'year': 2027,
+              'region': 'CN',
+              'timezone': 'Asia/Shanghai',
+              'dataStatus': 'not_published',
+              'lastSyncedAt': '',
+              'days': [],
+            },
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'});
     });
-    final repo = ApiRepository(
-      baseUrl: 'http://10.0.2.2:8080/api', client: client);
+    final repo =
+        ApiRepository(baseUrl: 'http://10.0.2.2:8080/api', client: client);
     final result = await repo.holidayYear(2027);
     expect(requested.path, '/api/calendar/holidays');
     expect(requested.queryParameters['year'], '2027');

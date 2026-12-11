@@ -6,6 +6,7 @@ import 'package:mobile/core/app_state.dart';
 import 'package:mobile/crm/crm_gateway.dart';
 import 'package:mobile/crm/crm_models.dart';
 import 'package:mobile/screens/crm_customers_page.dart';
+import 'package:mobile/screens/crm_customer_detail_page.dart';
 import 'package:mobile/screens/employee_archive_page.dart';
 
 void main() {
@@ -23,11 +24,13 @@ void main() {
   test('不同岗位的客户、敏感信息及合同权限分离', () {
     expect(CrmAccess.forUser(founder).contracts, isTrue);
     expect(CrmAccess.forUser(founder).sensitiveCustomers, isTrue);
+    expect(CrmAccess.forUser(founder).mallOrders, isTrue);
     expect(CrmAccess.forUser(manager).contractAlerts, isTrue);
     expect(CrmAccess.forUser(manager).contracts, isFalse);
     expect(CrmAccess.forUser(manager).revenue, isFalse);
     expect(CrmAccess.forUser(staff).employees, isFalse);
     expect(CrmAccess.forUser(staff).revenue, isFalse);
+    expect(CrmAccess.forUser(staff).mallOrders, isFalse);
     expect(CrmAccess.forUser(disabled).customers, isFalse);
     expect(CrmAccess.forUser(const UserProfile(
       id: 91, username: 'outsider', name: '其他', role: 'UNKNOWN')).customers, isFalse);
@@ -58,7 +61,7 @@ void main() {
   });
 
   test('权益核销有上限、业务记录保留多名参与人员', () async {
-    final gateway = DemoCrmGateway();
+    final gateway = DemoCrmGateway(clock: () => DateTime(2026, 12, 10));
     final before = (await gateway.benefits(founder, 'C-001')).first;
     expect(before.remaining, 3);
     final updated = await gateway.consumeBenefit(founder, before.id);
@@ -78,6 +81,9 @@ void main() {
     expect(annual.used, 4);
     final afterCustomer = await gateway.customers(founder, search: 'C-003');
     expect(afterCustomer.items.single.annualCardUsed, 4);
+    final updatedPass = await gateway.ticketPass(founder, 'C-003');
+    expect(updatedPass!.usedCount, 4);
+    expect(updatedPass.usages.length, 4);
     final revenue = await gateway.revenueSummary(founder);
     expect(revenue.byBusinessFen.values.reduce((a,b) => a+b), revenue.totalAmountFen);
     await expectLater(gateway.revenueSummary(staff), throwsA(isA<Exception>()));
@@ -97,6 +103,129 @@ void main() {
       contractArchiveStatus: 'ARCHIVED').contractExpiring(DateTime(2026, 11, 24)), isFalse);
   });
 
+  test('客户档案支持编辑、商城订单、演出年卡及权益履约流水', () async {
+    final gateway = DemoCrmGateway();
+    final edited = await gateway.updateCustomer(founder, 'C-001',
+      name: '演示客户·星河更新', category: 'PERSON', business: '线上商城',
+      tier: '尊享会员', memberExpiresAt: '2027-12-31',
+      linkedMallMemberId: 'MALL-DEMO-101',
+      linkedTicketCardId: '', remark: '已更新客户档案');
+    expect(edited.name, '演示客户·星河更新');
+    expect(edited.memberExpiresAt, '2027-12-31');
+    expect(edited.memberTier, '尊享会员');
+
+    final orders = await gateway.mallOrders(founder, 'C-001');
+    expect(orders, isNotEmpty);
+    expect(orders.every((order) => order.customerId == 'C-001'), isTrue);
+    expect(orders.first.amountFen, greaterThan(0));
+
+    final pass = await gateway.ticketPass(founder, 'C-003');
+    expect(pass, isNotNull);
+    expect(pass!.cardNo, 'TICKET-DEMO-202');
+    expect(pass.usages.length, 3);
+    expect(pass.remaining, 5);
+
+    await gateway.consumeBenefit(founder, 'B-01',
+      activityTitle: '年度音乐会', note: '现场完成服务');
+    final history = await gateway.benefitRedemptions(founder, 'C-001');
+    expect(history.first.activityTitle, '年度音乐会');
+    expect(history.first.operatorName, founder.name);
+  });
+
+  test('劳动合同材料可查询、演示上传并更新归档状态', () async {
+    final gateway = DemoCrmGateway();
+    final before = await gateway.contractDocuments(founder, 12);
+    expect(before, isNotEmpty);
+    final uploaded = await gateway.uploadContractDocument(founder, 12,
+      filePath: 'C:/demo/renewal.pdf', fileName: '续签劳动合同.pdf');
+    expect(uploaded.fileName, '续签劳动合同.pdf');
+    expect(uploaded.status, 'ARCHIVED');
+    final after = await gateway.contractDocuments(founder, 12);
+    expect(after.length, before.length + 1);
+    final employee = (await gateway.employees(founder, search: '林小满')).items.single;
+    expect(employee.contractArchiveStatus, 'ARCHIVED');
+    await expectLater(gateway.contractDocuments(staff, 12),
+      throwsA(isA<Exception>()));
+  });
+
+  testWidgets('员工档案详情展示合同材料和业务参与记录', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final app = AppState();
+    addTearDown(app.dispose);
+    await tester.runAsync(() => app.login('founder', 'demo123456'));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: EmployeeArchivePage(app: app))));
+    await tester.pumpAndSettle();
+    final employee = find.text('林小满').first;
+    await tester.ensureVisible(employee);
+    await tester.tap(employee);
+    await tester.pumpAndSettle();
+    expect(find.text('劳动合同材料'), findsOneWidget);
+    expect(find.text('林小满_劳动合同_演示件.pdf'), findsOneWidget);
+    expect(find.text('参与过的业务'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('客户档案详情展示商城订单、年卡和权益核销历史', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final app = AppState();
+    addTearDown(app.dispose);
+    late CrmCustomer customer;
+    await tester.runAsync(() async {
+      await app.login('founder', 'demo123456');
+      customer = (await app.crmGateway.customers(founder, search: 'C-003')).items.single;
+    });
+    await tester.pumpWidget(MaterialApp(home: CrmCustomerDetailPage(
+      app: app, customer: customer)));
+    await tester.pumpAndSettle();
+    final scrollable = find.descendant(
+      of: find.byKey(const Key('crm_customer_detail')),
+      matching: find.byType(Scrollable),
+    );
+    Future<Finder> showSection(String key) async {
+      final section = find.byKey(Key(key));
+      await tester.scrollUntilVisible(section, 200, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      expect(section, findsOneWidget);
+      return section;
+    }
+    Finder within(Finder section, String text) =>
+      find.descendant(of: section, matching: find.text(text));
+
+    final ticketSection = await showSection('crm_ticket_pass_section');
+    expect(within(ticketSection, '演出年卡与使用记录'), findsOneWidget);
+    expect(within(ticketSection, '历史核销场次'), findsOneWidget);
+    expect(within(ticketSection, '夏日音乐现场'), findsOneWidget);
+
+    final benefitsSection = await showSection('crm_benefits_section');
+    expect(within(benefitsSection, '会员权益与服务履约'), findsOneWidget);
+    expect(within(benefitsSection, '年卡观演次数'), findsOneWidget);
+
+    final redemptionsSection = await showSection('crm_redemptions_section');
+    expect(within(redemptionsSection, '权益核销历史'), findsOneWidget);
+    expect(within(redemptionsSection, '年卡观演次数'), findsWidgets);
+    expect(find.descendant(
+      of: redemptionsSection,
+      matching: find.textContaining('现场核销'),
+    ), findsOneWidget);
+
+    // C-003 has a ticket pass but no mall orders. Exercise a separate customer
+    // with actual seeded orders instead of only checking a section heading.
+    late CrmCustomer mallCustomer;
+    await tester.runAsync(() async {
+      mallCustomer = (await app.crmGateway.customers(founder, search: 'C-001')).items.single;
+    });
+    await tester.pumpWidget(MaterialApp(home: CrmCustomerDetailPage(
+      key: const ValueKey('mall-customer-detail'), app: app, customer: mallCustomer)));
+    await tester.pumpAndSettle();
+    final ordersSection = await showSection('crm_mall_orders_section');
+    expect(within(ordersSection, '商城订单'), findsOneWidget);
+    expect(within(ordersSection, 'PD-20261110-001'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('手机窄屏 CRM 列表及档案页面没有 Flutter 异常', (tester) async {
     await tester.binding.setSurfaceSize(const Size(360, 720));
     addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -105,13 +234,50 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(
       body: CrmCustomersPage(app: app))));
     await tester.pumpAndSettle();
-    expect(find.text('客户与会员'), findsOneWidget);
+    expect(find.text('客户与会员'), findsNothing);
     expect(find.byKey(const Key('crm_customer_list')), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(MaterialApp(home: Scaffold(
       body: EmployeeArchivePage(app: app))));
     await tester.pumpAndSettle();
-    expect(find.text('人员与业务档案'), findsOneWidget);
+    expect(find.byKey(const Key('hr_contract_alert_card')), findsNothing);
+    expect(find.byKey(const Key('hr_contract_expiring_filter')), findsOneWidget);
+    expect(find.text('人员与业务档案'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('客户 360 档案独立编辑页更新原资料，关联编号不能手填', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final app = AppState();
+    addTearDown(app.dispose);
+    late CrmCustomer customer;
+    await tester.runAsync(() async {
+      await app.login('founder', 'demo123456');
+      customer = (await app.crmGateway.customers(founder, search: 'C-001')).items.single;
+    });
+    await tester.pumpWidget(MaterialApp(home: CrmCustomerDetailPage(
+      app: app, customer: customer)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('crm_edit_customer')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('crm_customer_name')), '星河会员更新');
+    final expiryField = find.byKey(const Key('crm_member_expiry'));
+    await tester.ensureVisible(expiryField);
+    expect(tester.widget<TextFormField>(expiryField).controller!.text, '2027-08-31');
+    expect(find.byKey(const Key('crm_mall_member_id')), findsNothing);
+    expect(find.byKey(const Key('crm_ticket_card_id')), findsNothing);
+    final saveButton = find.byKey(const Key('crm_customer_save'));
+    await tester.ensureVisible(saveButton);
+    await tester.tap(saveButton);
+    await tester.pumpAndSettle();
+    expect(find.text('星河会员更新'), findsOneWidget);
+    expect(find.text('商城会员编号：MALL-DEMO-101'), findsOneWidget);
+    final saved = (await app.crmGateway.customers(founder, search: 'C-001')).items.single;
+    expect(saved.name, '星河会员更新');
+    expect(saved.id, 'C-001');
+    expect(saved.memberExpiresAt, '2027-08-31');
+    expect(find.text('客户档案已更新'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -127,6 +293,7 @@ void main() {
     await tester.tap(find.byKey(const Key('crm_add_customer')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('crm_customer_name')), '新增长名称客户');
+    await tester.ensureVisible(find.byKey(const Key('crm_customer_remark')));
     await tester.enterText(find.byKey(const Key('crm_customer_remark')), '用于验证弹窗退场生命周期');
     await tester.tap(find.byKey(const Key('crm_customer_save')));
     await tester.pumpAndSettle();

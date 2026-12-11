@@ -25,7 +25,8 @@ class Palette {
 ThemeData pandoraTheme() {
   const corners = BorderRadius.all(Radius.circular(22));
   final scheme = ColorScheme.fromSeed(
-    seedColor: Palette.primary, brightness: Brightness.light,
+    seedColor: Palette.primary,
+    brightness: Brightness.light,
   ).copyWith(
     primary: Palette.primary,
     onPrimary: Colors.white,
@@ -57,15 +58,25 @@ ThemeData pandoraTheme() {
       centerTitle: true,
       elevation: 0,
       iconTheme: IconThemeData(color: Palette.primary),
-      titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w900,
-        letterSpacing: .2, color: Palette.deep),
+      titleTextStyle: TextStyle(
+          fontSize: 19,
+          fontWeight: FontWeight.w900,
+          letterSpacing: .2,
+          color: Palette.deep),
     ),
     textTheme: const TextTheme(
-      headlineMedium: TextStyle(fontSize: 27, fontWeight: FontWeight.w900,
-        letterSpacing: -.25, color: Palette.deep),
-      titleLarge: TextStyle(fontSize: 22, fontWeight: FontWeight.w900,
-        letterSpacing: -.2, color: Palette.deep),
-      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Palette.deep),
+      headlineMedium: TextStyle(
+          fontSize: 27,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -.25,
+          color: Palette.deep),
+      titleLarge: TextStyle(
+          fontSize: 22,
+          fontWeight: FontWeight.w900,
+          letterSpacing: -.2,
+          color: Palette.deep),
+      titleMedium: TextStyle(
+          fontSize: 16, fontWeight: FontWeight.w800, color: Palette.deep),
       bodyLarge: TextStyle(fontSize: 15, height: 1.45, color: Palette.ink),
       bodyMedium: TextStyle(fontSize: 14, height: 1.45, color: Palette.ink),
       bodySmall: TextStyle(fontSize: 12, height: 1.4, color: Palette.muted),
@@ -78,18 +89,22 @@ ThemeData pandoraTheme() {
       labelStyle: const TextStyle(color: Palette.muted),
       prefixIconColor: Palette.primary,
       suffixIconColor: Palette.primary,
-      border: OutlineInputBorder(borderRadius: corners,
-        borderSide: const BorderSide(color: Palette.divider)),
-      enabledBorder: OutlineInputBorder(borderRadius: corners,
-        borderSide: const BorderSide(color: Palette.divider)),
-      focusedBorder: OutlineInputBorder(borderRadius: corners,
-        borderSide: const BorderSide(color: Palette.primary, width: 1.7)),
+      border: OutlineInputBorder(
+          borderRadius: corners,
+          borderSide: const BorderSide(color: Palette.divider)),
+      enabledBorder: OutlineInputBorder(
+          borderRadius: corners,
+          borderSide: const BorderSide(color: Palette.divider)),
+      focusedBorder: OutlineInputBorder(
+          borderRadius: corners,
+          borderSide: const BorderSide(color: Palette.primary, width: 1.7)),
     ),
     cardTheme: const CardThemeData(
-      color: Colors.white, elevation: 0,
+      color: Colors.white,
+      elevation: 0,
       margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: corners,
-        side: BorderSide(color: Palette.divider)),
+      shape: RoundedRectangleBorder(
+          borderRadius: corners, side: BorderSide(color: Palette.divider)),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: Colors.white,
@@ -97,48 +112,61 @@ ThemeData pandoraTheme() {
       disabledColor: Palette.divider,
       side: const BorderSide(color: Palette.divider),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      labelStyle: const TextStyle(fontWeight: FontWeight.w700,
-        color: Palette.deep, fontSize: 12),
+      labelStyle: const TextStyle(
+          fontWeight: FontWeight.w700, color: Palette.deep, fontSize: 12),
     ),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(
-      backgroundColor: Palette.primary, foregroundColor: Colors.white,
+    filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+      backgroundColor: Palette.primary,
+      foregroundColor: Colors.white,
       disabledBackgroundColor: Palette.divider,
       textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
       minimumSize: const Size.fromHeight(47),
       shape: const RoundedRectangleBorder(borderRadius: corners),
     )),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
       foregroundColor: Palette.primary,
       side: const BorderSide(color: Palette.divider, width: 1.2),
       minimumSize: const Size.fromHeight(44),
       textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
       shape: const RoundedRectangleBorder(borderRadius: corners),
     )),
-    elevatedButtonTheme: ElevatedButtonThemeData(style: ElevatedButton.styleFrom(
-      backgroundColor: Palette.primary, foregroundColor: Colors.white,
-      minimumSize: const Size.fromHeight(47), elevation: 0,
+    elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+      backgroundColor: Palette.primary,
+      foregroundColor: Colors.white,
+      minimumSize: const Size.fromHeight(47),
+      elevation: 0,
       shape: const RoundedRectangleBorder(borderRadius: corners),
     )),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(
+    textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
       foregroundColor: Palette.primary,
       textStyle: const TextStyle(fontWeight: FontWeight.w800),
     )),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: Palette.primary, foregroundColor: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(23))),
+      backgroundColor: Palette.primary,
+      foregroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(23))),
     ),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? Palette.primary : Colors.white),
+          states.contains(WidgetState.selected)
+              ? Palette.primary
+              : Colors.white),
       checkColor: const WidgetStatePropertyAll(Colors.white),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
       side: const BorderSide(color: Palette.primary, width: 1.5),
     ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? Colors.white : Palette.muted),
+          states.contains(WidgetState.selected) ? Colors.white : Palette.muted),
       trackColor: WidgetStateProperty.resolveWith((states) =>
-        states.contains(WidgetState.selected) ? Palette.primary : Palette.divider),
+          states.contains(WidgetState.selected)
+              ? Palette.primary
+              : Palette.divider),
     ),
     snackBarTheme: const SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
@@ -148,13 +176,16 @@ ThemeData pandoraTheme() {
     ),
     dialogTheme: const DialogThemeData(
       backgroundColor: Palette.paper,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(28))),
-      titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: Palette.deep),
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(28))),
+      titleTextStyle: TextStyle(
+          fontSize: 19, fontWeight: FontWeight.w900, color: Palette.deep),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: Palette.paper, showDragHandle: true,
-      shape: RoundedRectangleBorder(borderRadius:
-        BorderRadius.vertical(top: Radius.circular(30))),
+      backgroundColor: Palette.paper,
+      showDragHandle: true,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
     ),
     datePickerTheme: const DatePickerThemeData(
       backgroundColor: Palette.paper,
@@ -165,7 +196,8 @@ ThemeData pandoraTheme() {
       backgroundColor: Palette.paper,
       dialBackgroundColor: Palette.rose,
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: Palette.primary),
+    progressIndicatorTheme:
+        const ProgressIndicatorThemeData(color: Palette.primary),
     dividerColor: Palette.divider,
   );
 }

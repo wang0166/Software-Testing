@@ -3,11 +3,17 @@ import '../core/models.dart';
 /// Front-end affordances only. API permission/scope checks MUST be server-side.
 class CrmAccess {
   final bool customers, editCustomers, sensitiveCustomers, revenue;
-  final bool employees, contractAlerts, contracts, editEmployees;
+  final bool employees, contractAlerts, contracts, editEmployees, mallOrders;
+  final bool createCustomers, editMembership, linkSources, redeemBenefits, writeActivities, assignOwners, auditRead, requestBenefitChanges, requestReversal, requestRenewal, offlineOrderRead, offlineOrderWrite;
   const CrmAccess({this.customers = false, this.editCustomers = false,
     this.sensitiveCustomers = false, this.revenue = false,
     this.employees = false, this.contractAlerts = false, this.contracts = false,
-    this.editEmployees = false});
+    this.editEmployees = false, this.mallOrders = false,
+    this.createCustomers = false, this.editMembership = false, this.linkSources = false,
+    this.redeemBenefits = false, this.writeActivities = false,
+    this.assignOwners = false, this.auditRead = false, this.requestBenefitChanges = false,
+    this.requestReversal = false, this.requestRenewal = false,
+    this.offlineOrderRead = false, this.offlineOrderWrite = false});
 
   factory CrmAccess.forUser(UserProfile? user) {
     if (user == null || !user.isActive) { return const CrmAccess(); }
@@ -20,18 +26,32 @@ class CrmAccess {
     final operations = role == 'OPERATIONS_PARTNER';
     final finance = role == 'FINANCE';
     final hr = role == 'HR_ADMIN';
+    final resource = role == 'RESOURCE_PARTNER';
     final p = user.permissions.toSet();
     final canRead = founder || manager || lead || staff || operations || finance ||
-        p.contains('CRM_READ');
+        resource || p.contains('CRM_READ');
     return CrmAccess(
       customers: canRead,
       editCustomers: founder || manager || operations || p.contains('CRM_WRITE'),
+      createCustomers: founder || manager || operations || p.contains('CRM_WRITE') || p.contains('CRM_CUSTOMER_CREATE'),
+      editMembership: founder || operations || p.contains('CRM_MEMBERSHIP_WRITE'),
+      linkSources: founder || manager || operations || p.contains('CRM_LINK_WRITE'),
+      redeemBenefits: founder || manager || lead || staff || operations || p.contains('CRM_BENEFIT_REDEEM'),
+      writeActivities: founder || manager || lead || staff || operations || resource || p.contains('CRM_ACTIVITY_WRITE'),
+      assignOwners: founder || manager || p.contains('CRM_OWNER_ASSIGN'),
+      auditRead: founder || manager || p.contains('CRM_AUDIT_READ'),
+      requestBenefitChanges: founder || manager || operations || p.contains('CRM_BENEFIT_CONFIG_REQUEST'),
+      requestReversal: founder || manager || lead || staff || operations || p.contains('CRM_BENEFIT_CORRECTION_REQUEST'),
+      requestRenewal: founder || manager || operations || p.contains('CRM_TICKET_RENEW_REQUEST'),
+      offlineOrderRead: founder || manager || operations || finance || p.contains('CRM_OFFLINE_ORDER_READ') || p.contains('CRM_OFFLINE_ORDER_WRITE'),
+      offlineOrderWrite: founder || manager || operations || p.contains('CRM_OFFLINE_ORDER_WRITE'),
       sensitiveCustomers: founder || p.contains('CRM_SENSITIVE_READ'),
       revenue: founder || finance || p.contains('CRM_REVENUE_READ'),
       employees: founder || manager || hr || p.contains('HR_READ'),
       contractAlerts: founder || manager || hr || p.contains('HR_CONTRACT_ALERT_READ'),
       contracts: founder || hr || p.contains('HR_CONTRACT_READ'),
       editEmployees: founder || hr || p.contains('HR_WRITE'),
+      mallOrders: founder || manager || operations || finance || p.contains('CRM_ORDER_READ'),
     );
   }
 }
@@ -46,12 +66,14 @@ class CrmPage<T> {
 class CrmCustomer {
   final String id, name, category, business, memberTier, memberExpiresAt;
   final String maskedContact, ownerName, remark, linkedMallMemberId, linkedTicketCardId;
+  final String memberStatus, memberJoinedAt;
   final int ownerId, departmentId, teamId, annualCardUsed, annualCardLimit;
   final bool sensitive;
   const CrmCustomer({required this.id, required this.name, required this.category,
     required this.business, required this.memberTier, required this.memberExpiresAt,
     required this.maskedContact, required this.ownerName, required this.remark,
     this.linkedMallMemberId = '', this.linkedTicketCardId = '',
+    this.memberStatus = 'ACTIVE', this.memberJoinedAt = '',
     required this.ownerId, required this.departmentId, this.teamId = 0,
     this.annualCardUsed = 0, this.annualCardLimit = 0, this.sensitive = false});
   factory CrmCustomer.fromJson(dynamic raw) {
@@ -65,6 +87,8 @@ class CrmCustomer {
       maskedContact: textOf(j['maskedContact']),
       linkedMallMemberId: textOf(j['linkedMallMemberId']),
       linkedTicketCardId: textOf(j['linkedTicketCardId']),
+      memberStatus: textOf(j['memberStatus'], 'ACTIVE'),
+      memberJoinedAt: textOf(j['memberJoinedAt']),
       ownerName: textOf(j['ownerName']), remark: textOf(j['remark']),
       ownerId: intOf(j['ownerId']), departmentId: intOf(j['departmentId']),
       teamId: intOf(j['teamId']),
@@ -74,6 +98,21 @@ class CrmCustomer {
     );
   }
   bool get isCompany => category == 'COMPANY';
+  String get effectiveMemberStatus {
+    if (memberStatus.toUpperCase() != 'ACTIVE') {
+      return memberStatus;
+    }
+    final expiry = DateTime.tryParse(memberExpiresAt);
+    if (expiry == null) {
+      return memberStatus;
+    }
+    final today = DateTime.now();
+    if (DateTime(expiry.year, expiry.month, expiry.day)
+        .isBefore(DateTime(today.year, today.month, today.day))) {
+      return 'EXPIRED';
+    }
+    return memberStatus;
+  }
   int get annualCardRemaining => (annualCardLimit - annualCardUsed).clamp(0, 999999).toInt();
   Map<String, dynamic> toJson() => {
     'id': id, 'name': name, 'category': category, 'business': business,
@@ -81,10 +120,27 @@ class CrmCustomer {
     'maskedContact': maskedContact, 'ownerName': ownerName, 'remark': remark,
     'linkedMallMemberId': linkedMallMemberId,
     'linkedTicketCardId': linkedTicketCardId,
+    'memberStatus': memberStatus, 'memberJoinedAt': memberJoinedAt,
     'ownerId': ownerId, 'departmentId': departmentId, 'teamId': teamId,
     'annualCardUsed': annualCardUsed, 'annualCardLimit': annualCardLimit,
     'sensitive': sensitive,
   };
+  CrmCustomer copyWith({String? name, String? category, String? business,
+    String? memberTier, String? memberExpiresAt, String? remark,
+    String? linkedMallMemberId, String? linkedTicketCardId,
+    String? memberStatus, String? memberJoinedAt}) => CrmCustomer.fromJson({
+      ...toJson(),
+      if (name != null) 'name': name,
+      if (category != null) 'category': category,
+      if (business != null) 'business': business,
+      if (memberTier != null) 'memberTier': memberTier,
+      if (memberExpiresAt != null) 'memberExpiresAt': memberExpiresAt,
+      if (remark != null) 'remark': remark,
+      if (linkedMallMemberId != null) 'linkedMallMemberId': linkedMallMemberId,
+      if (linkedTicketCardId != null) 'linkedTicketCardId': linkedTicketCardId,
+      if (memberStatus != null) 'memberStatus': memberStatus,
+      if (memberJoinedAt != null) 'memberJoinedAt': memberJoinedAt,
+    });
 }
 
 class CrmBenefit {
@@ -142,6 +198,11 @@ class EmployeeArchive {
       contractArchiveStatus: textOf(j['contractArchiveStatus'], 'MISSING'));
   }
   bool get active => accountStatus.toUpperCase() == 'ACTIVE';
+  EmployeeArchive copyWith({String? contractEnd, String? contractArchiveStatus}) =>
+    EmployeeArchive(id: id, departmentId: departmentId, name: name,
+      department: department, duty: duty, role: role, accountStatus: accountStatus,
+      contractEnd: contractEnd ?? this.contractEnd,
+      contractArchiveStatus: contractArchiveStatus ?? this.contractArchiveStatus);
   int? daysToContractEnd(DateTime now) {
     if (contractEnd.isEmpty) { return null; }
     final end = DateTime.tryParse(contractEnd);
@@ -163,7 +224,108 @@ String crmStatusLabel(String status) => const {
 String crmActivityKindLabel(String kind) => const {
   'MALL': '商城订单', 'PERFORMANCE': '演出活动', 'BANQUET': '高端私宴',
   'VISIT': '企业参访', 'SALON': '线下沙龙', 'SERVICE': '会员服务',
+  'FOLLOW_UP': '客户跟进', 'OFFLINE_ORDER': '线下业务登记',
 }[kind] ?? '其他业务';
+
+String crmOrderStatusLabel(String status) => const {
+  'PENDING': '待付款', 'PAID': '已付款', 'SHIPPED': '已发货',
+  'COMPLETED': '已完成', 'CANCELLED': '已取消', 'REFUNDED': '已退款',
+}[status.toUpperCase()] ?? '状态待同步';
+
+String crmPassStatusLabel(String status) => const {
+  'ACTIVE': '有效', 'EXPIRED': '已过期', 'DISABLED': '已停用',
+  'FROZEN': '已冻结', 'USED_UP': '次数已用完', 'USED': '已核销',
+}[status.toUpperCase()] ?? status;
+
+String crmMemberStatusLabel(String status) => const {
+  'ACTIVE': '有效', 'EXPIRED': '已过期', 'INACTIVE': '未激活',
+  'DISABLED': '已停用',
+}[status.toUpperCase()] ?? status;
+
+class CrmMallOrder {
+  final String id, customerId, orderNo, itemSummary, createdAt, status;
+  final int amountFen;
+  const CrmMallOrder({required this.id, this.customerId = '', required this.orderNo,
+    required this.itemSummary, required this.createdAt, required this.status,
+    required this.amountFen});
+  factory CrmMallOrder.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmMallOrder(id: textOf(j['id']), customerId: textOf(j['customerId']),
+      orderNo: textOf(j['orderNo']),
+      itemSummary: textOf(j['itemSummary'], textOf(j['productSummary'])),
+      createdAt: textOf(j['createdAt'], textOf(j['orderTime'])),
+      status: textOf(j['status'], 'UNKNOWN'), amountFen: intOf(j['amountFen']));
+  }
+}
+
+class CrmTicketUsage {
+  final String id, eventTitle, usedAt, venue, status;
+  const CrmTicketUsage({required this.id, required this.eventTitle,
+    required this.usedAt, required this.venue, required this.status});
+  factory CrmTicketUsage.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmTicketUsage(id: textOf(j['id']),
+      eventTitle: textOf(j['eventTitle'], textOf(j['eventName'])),
+      usedAt: textOf(j['usedAt']), venue: textOf(j['venue']),
+      status: textOf(j['status'], 'USED'));
+  }
+}
+
+class CrmTicketPass {
+  final String id, cardNo, tier, status, validFrom, validUntil;
+  final int usedCount, totalCount;
+  final List<CrmTicketUsage> usages;
+  const CrmTicketPass({required this.id, required this.cardNo, required this.tier,
+    required this.status, required this.validFrom, required this.validUntil,
+    required this.usedCount, required this.totalCount, this.usages = const []});
+  factory CrmTicketPass.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmTicketPass(id: textOf(j['id']), cardNo: textOf(j['cardNo']),
+      tier: textOf(j['tier'], '演出年卡'), status: textOf(j['status'], 'ACTIVE'),
+      validFrom: textOf(j['validFrom']), validUntil: textOf(j['validUntil']),
+      usedCount: intOf(j['usedCount']), totalCount: intOf(j['totalCount']),
+      usages: listOf(j['usages']).map(CrmTicketUsage.fromJson).toList());
+  }
+  int get remaining => (totalCount - usedCount).clamp(0, 999999).toInt();
+  bool canRedeemAt(DateTime now) {
+    final from = DateTime.tryParse(validFrom);
+    final until = DateTime.tryParse(validUntil);
+    final day = DateTime(now.year, now.month, now.day);
+    return status == 'ACTIVE' && remaining > 0 && from != null && until != null &&
+      !day.isBefore(DateTime(from.year, from.month, from.day)) &&
+      !day.isAfter(DateTime(until.year, until.month, until.day));
+  }
+
+}
+
+class CrmBenefitRedemption {
+  final String id, benefitId, benefitTitle, redeemedAt, operatorName, activityTitle, note;
+  const CrmBenefitRedemption({required this.id, required this.benefitId,
+    required this.benefitTitle, required this.redeemedAt, required this.operatorName,
+    required this.activityTitle, required this.note});
+  factory CrmBenefitRedemption.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmBenefitRedemption(id: textOf(j['id']),
+      benefitId: textOf(j['benefitId']), benefitTitle: textOf(j['benefitTitle']),
+      redeemedAt: textOf(j['redeemedAt']), operatorName: textOf(j['operatorName']),
+      activityTitle: textOf(j['activityTitle']), note: textOf(j['note']));
+  }
+}
+
+class CrmContractDocument {
+  final String id, employeeId, fileName, fileType, uploadedAt, status, downloadUrl;
+  const CrmContractDocument({required this.id, required this.employeeId,
+    required this.fileName, required this.fileType, required this.uploadedAt,
+    required this.status, this.downloadUrl = ''});
+  factory CrmContractDocument.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmContractDocument(id: textOf(j['id']),
+      employeeId: textOf(j['employeeId']), fileName: textOf(j['fileName']),
+      fileType: textOf(j['fileType']), uploadedAt: textOf(j['uploadedAt']),
+      status: textOf(j['status'], 'ARCHIVED'),
+      downloadUrl: textOf(j['downloadUrl']));
+  }
+}
 
 /// Money uses integer cents (fen) to avoid floating point accounting errors.
 class CrmRevenueSummary {
@@ -183,5 +345,74 @@ class CrmRevenueSummary {
   static String amountLabel(int fen) {
     final positive = fen.abs();
     return '${fen < 0 ? '-' : ''}¥${positive ~/ 100}.${(positive % 100).toString().padLeft(2, '0')}';
+  }
+}
+
+/// A server-verified candidate already belonging to the customer (or eligible staff).
+class CrmCandidate {
+  final String id, label, detail;
+  const CrmCandidate({required this.id, required this.label, this.detail = ''});
+  factory CrmCandidate.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmCandidate(id: textOf(j['id']), label: textOf(j['label']), detail: textOf(j['detail']));
+  }
+}
+
+/// Source is optional for backwards compatibility. Never infer a missing source.
+String crmRecordSourceLabel(String source) => switch (source.trim().toUpperCase()) {
+  'MOBILE' => '移动端',
+  'ADMIN' || 'WEB' || 'ADMIN_WEB' => '管理端',
+  'SYSTEM' => '系统同步',
+  'DEMO' => '演示数据',
+  _ => '来源未提供',
+};
+
+class CrmAuditEntry {
+  final String action, operatorName, createdAt, summary, source;
+  const CrmAuditEntry({required this.action, required this.operatorName,
+    required this.createdAt, required this.summary, this.source = ''});
+  factory CrmAuditEntry.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmAuditEntry(action: textOf(j['action']), operatorName: textOf(j['operatorName']),
+      createdAt: textOf(j['createdAt']), summary: textOf(j['summary']),
+      source: textOf(j['source']));
+  }
+}
+
+/// Requests are not approvals, payments, or changes to entitlements.
+class CrmServiceRequest {
+  final String id, type, targetId, reason, status, operatorName, createdAt, source, reviewerName, reviewedAt, reviewNote;
+  final int operatorId;
+  const CrmServiceRequest({required this.id, required this.type, required this.targetId,
+    required this.reason, required this.status, required this.operatorName, required this.createdAt, this.operatorId = 0,
+    this.source = '', this.reviewerName = '', this.reviewedAt = '', this.reviewNote = ''});
+  factory CrmServiceRequest.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmServiceRequest(id: textOf(j['id']), type: textOf(j['type']), targetId: textOf(j['targetId']),
+      reason: textOf(j['reason']), status: textOf(j['status']), operatorName: textOf(j['operatorName']), createdAt: textOf(j['createdAt']), operatorId: intOf(j['operatorId']),
+      source: textOf(j['source']), reviewerName: textOf(j['reviewerName']),
+      reviewedAt: textOf(j['reviewedAt']), reviewNote: textOf(j['reviewNote']));
+  }
+}
+String crmRequestLabel(String type) => const {
+  'BENEFIT_CONFIG': '权益配置/补发申请', 'REDEMPTION_REVERSAL': '核销纠错申请', 'TICKET_RENEWAL': '年卡续期申请',
+}[type] ?? type;
+String crmRequestStatusLabel(String status) => const {
+  'PENDING': '待审核', 'APPROVED': '已批准', 'REJECTED': '已驳回', 'COMPLETED': '已处理', 'CANCELLED': '已取消',
+}[status] ?? status;
+
+/// A manually registered offline order, not a settled or synced mall transaction.
+class CrmOfflineOrder {
+  final String id, referenceNo, summary, date, note, status, operatorName;
+  final int amountFen, operatorId;
+  const CrmOfflineOrder({required this.id, required this.referenceNo, required this.summary,
+    required this.date, required this.note, required this.status, required this.operatorName,
+    required this.amountFen, this.operatorId = 0});
+  factory CrmOfflineOrder.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmOfflineOrder(id: textOf(j['id']), referenceNo: textOf(j['referenceNo']),
+      summary: textOf(j['summary']), date: textOf(j['date']), note: textOf(j['note']),
+      status: textOf(j['status']), operatorName: textOf(j['operatorName']),
+      amountFen: intOf(j['amountFen']), operatorId: intOf(j['operatorId']));
   }
 }

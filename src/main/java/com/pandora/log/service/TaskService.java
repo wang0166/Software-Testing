@@ -373,13 +373,14 @@ public class TaskService {
         }
         Long total = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM task_dispatch_requests r JOIN users u ON u.id = r.requester_id "
-                        + "WHERE r.status = 'PENDING' AND " + scope.condition(),
+                        + "WHERE r.status = 'PENDING' AND u.status = 'ACTIVE' AND " + scope.condition(),
                 Long.class, scope.args());
         List<Object> args = new ArrayList<>(Arrays.asList(scope.args()));
         args.add(pageQuery.size());
         args.add(pageQuery.offset());
         List<DispatchRequestViewDto> items = queryDispatchRequests(
-                " JOIN users u ON u.id = r.requester_id WHERE r.status = 'PENDING' AND "
+                " JOIN users u ON u.id = r.requester_id WHERE r.status = 'PENDING' "
+                        + "AND u.status = 'ACTIVE' AND "
                         + scope.condition() + " ORDER BY r.created_at ASC, r.id ASC LIMIT ? OFFSET ?",
                 args.toArray());
         return new PageResult<>(total == null ? 0 : total, pageQuery.page(), pageQuery.size(), items);
@@ -1451,16 +1452,16 @@ public class TaskService {
     }
 
     private RecipientQuery recipientQuery(CurrentUser currentUser) {
-        // 派发范围放宽到全公司：同公司内除本人和管理员外的在职成员均可接收。
+        // 移动端将本人列为可选接收人；同公司在职成员（含本人）均可接收。
         Long companyId = companyIdOf(currentUser);
         if (companyId == null) {
             throw new BusinessException(ErrorCode.CANNOT_DISPATCH);
         }
         return new RecipientQuery(
-                "u.status = 'ACTIVE' AND u.id <> ? AND u.role_code <> 'ADMIN' "
+                "u.status = 'ACTIVE' AND u.role_code <> 'ADMIN' "
                         + "AND (u.department_id IN (SELECT d.id FROM departments d WHERE d.company_id = ?) "
                         + "OR u.id = (SELECT c.founder_id FROM companies c WHERE c.id = ?))",
-                new Object[] { currentUser.id(), companyId, companyId });
+                new Object[] { companyId, companyId });
     }
 
     /** 解析当前用户所属公司；创始人通过企业表反查，其余角色沿部门/团队上溯。 */

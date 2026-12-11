@@ -1,4 +1,3 @@
-
 class MockUser {
   final String username;
   final String displayName;
@@ -24,8 +23,7 @@ class MockAuthService {
       const Duration(milliseconds: 600),
     );
 
-    if (username == demoUsername &&
-        password == demoPassword) {
+    if (username == demoUsername && password == demoPassword) {
       return const MockUser(
         username: demoUsername,
         displayName: '演示员工',

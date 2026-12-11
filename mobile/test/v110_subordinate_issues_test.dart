@@ -57,14 +57,14 @@ void main() {
     expect(unresolvedIssueEvents(blocked,history),2);
   });
 
-  testWidgets('点击下属任务行可进入详情，异常数字在任务行可见',(tester) async {
+  testWidgets('点击下属任务行可进入详情，保留受阻说明但不显示问题数量角标',(tester) async {
     const task=TaskItem(id:310,name:'完成模块联调',details:'',source:'RECEIVED',
       status:'BLOCKED',openIssueCount:2,progressNote:'接口鉴权异常');
     var tapped=false;
     await tester.pumpWidget(MaterialApp(home:Scaffold(body:
       SubordinateTaskRow(task:task,onTap:()=>tapped=true))));
-    expect(find.text('2'),findsOneWidget);
-    expect(find.textContaining('问题反馈：'),findsOneWidget);
+    expect(find.text('2'),findsNothing);
+    expect(find.textContaining('受阻说明：接口鉴权异常'),findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('subordinate_task_310')));
     expect(tapped,isTrue);
   });

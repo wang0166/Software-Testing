@@ -7,11 +7,12 @@ import 'models.dart';
 int unresolvedIssueEvents(TaskItem task, List<TaskProgressRecord> history) {
   if (task.openIssueCount != null) return task.openIssueCount!;
   if (task.status != 'BLOCKED') return 0;
-  final sorted = [...history]..sort((a,b)=>b.createdAt.compareTo(a.createdAt));
-  var total=0;
+  final sorted = [...history]
+    ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  var total = 0;
   for (final record in sorted) {
-    if(record.status != 'BLOCKED') break;
-    if(record.note.trim().isNotEmpty) total++;
+    if (record.status != 'BLOCKED') break;
+    if (record.note.trim().isNotEmpty) total++;
   }
-  return total==0 ? 1 : total;
+  return total == 0 ? 1 : total;
 }

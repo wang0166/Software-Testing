@@ -25,7 +25,10 @@ class TaskReadTracker {
     await _ensureLoaded();
     // TaskItem.id is the received assignment ID, not the common task ID.
     return receivedTasks
-        .where((task) => task.source == 'RECEIVED' && task.id > 0 && !_viewedIds.contains(task.id))
+        .where((task) =>
+            task.source == 'RECEIVED' &&
+            task.id > 0 &&
+            !_viewedIds.contains(task.id))
         .map((task) => task.id)
         .toSet();
   }

@@ -23,7 +23,6 @@ void main() {
     expect(await tracker.unreadIds(received), {311});
     final restarted = TaskReadTracker(12);
     expect(await restarted.unreadIds(received), {311});
-    // 新派发的 assignmentId 出现时自动成为未读。
     expect(await restarted.unreadIds([...received,
       const TaskItem(id: 312, name: '新收到的任务', details: '',
         status: 'NOT_STARTED', source: 'RECEIVED'),
@@ -41,22 +40,22 @@ void main() {
     ]), {311});
   });
 
-  testWidgets('任务蓝色角标和下属红色角标独立，零未读隐藏', (tester) async {
+  testWidgets('仅任务清单显示蓝色未读角标，下属动态不显示问题红点', (tester) async {
     final app = AppState();
     await tester.runAsync(() => app.login('leader', 'demo123456'));
     await tester.pumpWidget(MaterialApp(home: ViewPage(app: app,
-      subordinateIssueCount: 2, unreadTaskIds: const {310, 311})));
+      unreadTaskIds: const {310, 311})));
     await tester.pump();
     expect(find.byKey(const Key('task_tab_unread_badge')), findsOneWidget);
-    expect(find.byKey(const Key('team_tab_issue_badge')), findsOneWidget);
+    expect(find.byKey(const Key('team_tab_issue_badge')), findsNothing);
     expect(find.descendant(of: find.byKey(const Key('task_tab_unread_badge')),
       matching: find.text('2')), findsOneWidget);
 
     await tester.pumpWidget(MaterialApp(home: ViewPage(app: app,
-      subordinateIssueCount: 2, unreadTaskIds: const {})));
+      unreadTaskIds: const {})));
     await tester.pump();
     expect(find.byKey(const Key('task_tab_unread_badge')), findsNothing);
-    expect(find.byKey(const Key('team_tab_issue_badge')), findsOneWidget);
+    expect(find.byKey(const Key('team_tab_issue_badge')), findsNothing);
   });
 
   testWidgets('仅打开任务列表不清除未读；进入任务详情才通知已查看', (tester) async {
@@ -64,8 +63,7 @@ void main() {
     await tester.runAsync(() => app.login('demo001', 'demo123456'));
     final viewed = <int>[];
     await tester.pumpWidget(MaterialApp(home: ViewPage(
-      app: app, unreadTaskIds: const {310, 311},
-      onTaskViewed: viewed.add,
+      app: app, unreadTaskIds: const {310, 311}, onTaskViewed: viewed.add,
     )));
     await tester.pump();
     await tester.tap(find.text('任务清单').first);
@@ -83,24 +81,18 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('底部视图按钮无任何数字角标，角标只在子选项中', (tester) async {
+  testWidgets('底部导航没有数字角标，未读数只出现在公司任务清单', (tester) async {
     final app = AppState();
     await tester.runAsync(() => app.login('leader', 'demo123456'));
     await tester.pumpWidget(MaterialApp(home: ShellPage(app: app)));
-    // HomePage loads mock logs asynchronously (220ms fake timer).
-    // Flush requests while the widget is mounted, then dispose cleanly.
-    await tester.pump(const Duration(milliseconds: 500));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byKey(const Key('main_view_issue_badge')), findsNothing);
     expect(find.byKey(const Key('main_view_task_badge')), findsNothing);
-    final nav = find.byKey(const Key('nav_1'));
-    expect(nav, findsOneWidget);
-    await tester.tap(nav);
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byKey(const Key('nav_1')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('下属动态'), findsOneWidget);
     expect(find.text('任务清单'), findsOneWidget);
+    expect(find.byKey(const Key('team_tab_issue_badge')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 500));
   });
 }

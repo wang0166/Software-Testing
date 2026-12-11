@@ -85,7 +85,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('received_tasks_tab')), findsNothing);
     expect(find.byKey(const Key('issued_tasks_tab')), findsNothing);
-    expect(find.text('任务执行台账'), findsOneWidget);
+    expect(find.textContaining('共 '), findsOneWidget);
     expect(find.byKey(const Key('task_ledger_horizontal')), findsOneWidget);
     expect(find.byKey(const Key('task_ledger_vertical')), findsOneWidget);
   });

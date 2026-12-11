@@ -121,22 +121,15 @@ class _TasksPageState extends State<TasksPage> {
           visible.sort((a, b) => (b.deadline ?? '').compareTo(a.deadline ?? ''));
         }
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 9),
+          Padding(padding: const EdgeInsets.fromLTRB(16, 5, 16, 9),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                const Icon(Icons.auto_awesome_rounded,
-                  color: Palette.primary, size: 18),
-                const SizedBox(width: 7),
-                const Expanded(child: Text('任务执行台账', style: TextStyle(
-                  color: Palette.deep, fontSize: 20, fontWeight: FontWeight.w900))),
-                Text('共 ${visible.length} 项', style: const TextStyle(
-                  color: Palette.primary, fontWeight: FontWeight.w800)),
+                Expanded(child: Text('共 ${visible.length} 项', style: const TextStyle(
+                  color: Palette.primary, fontWeight: FontWeight.w800))),
                 IconButton(onPressed: _refresh, tooltip: '刷新任务',
                   icon: const Icon(Icons.refresh, size: 21)),
               ]),
-              const Text('统一筛选接收和发布记录 · 横向查看字段 · 点整行管理任务',
-                style: TextStyle(color: Palette.muted, fontSize: 11)),
-              const SizedBox(height: 9),
+              const SizedBox(height: 2),
               SizedBox(height: 43, child: TextField(controller: _search,
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search, size: 19),

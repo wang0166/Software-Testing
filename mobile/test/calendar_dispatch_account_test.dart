@@ -13,22 +13,34 @@ import 'package:mobile/screens/daily_todos_calendar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<String> _submit(MockRepository repo, List<int> recipients) =>
-  repo.submitDispatchRequest(
-    name: '跨部门协作', details: '跟进测试清单', startDate: '2026-11-06T09:00:00',
-    deadline: '2026-11-08T17:00:00', urgency: 'NOT_URGENT',
-    taskType: 'TESTING', assigneeIds: recipients,
-  );
+    repo.submitDispatchRequest(
+      name: '跨部门协作',
+      details: '跟进测试清单',
+      startDate: '2026-11-06T09:00:00',
+      deadline: '2026-11-08T17:00:00',
+      urgency: 'NOT_URGENT',
+      taskType: 'TESTING',
+      assigneeIds: recipients,
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('单日旧数据默认全天，跨日事项保持实际跨度及原起止时间', () {
-    final legacy = DailyTodo.fromJson({'id': '1', 'date': '2026-11-04', 'title': '旧事项'});
+    final legacy =
+        DailyTodo.fromJson({'id': '1', 'date': '2026-11-04', 'title': '旧事项'});
     expect(legacy.endDate, legacy.date);
     expect(legacy.startTime, isNull);
-    const original = DailyTodo(id: '2', date: '2026-11-29', endDate: '2026-12-02',
-      title: '测试计划', note: '原说明', completed: true, startTime: '21:00', endTime: '08:30');
+    const original = DailyTodo(
+        id: '2',
+        date: '2026-11-29',
+        endDate: '2026-12-02',
+        title: '测试计划',
+        note: '原说明',
+        completed: true,
+        startTime: '21:00',
+        endTime: '08:30');
     final moved = original.moveTo('2027-03-14', fromDate: '2026-12-01');
     expect(moved.date, '2027-03-12');
     expect(moved.endDate, '2027-03-15');
@@ -38,7 +50,8 @@ void main() {
     expect(moved.endTime, '08:30');
     expect(moved.completed, isTrue);
     expect(DailyTodo.validTimeRange('20:00', '08:00'), isFalse);
-    expect(DailyTodo.validTimeRange('20:00', '08:00', acrossDays: true), isTrue);
+    expect(
+        DailyTodo.validTimeRange('20:00', '08:00', acrossDays: true), isTrue);
     expect(DailyTodo.validTimeRange('10:00', null), isFalse);
     expect(DailyTodo.validDate('2026-02-30'), isFalse);
   });
@@ -52,19 +65,24 @@ void main() {
     final targetDay = dayString(target);
     const storage = DailyTodoStorage(310);
     await storage.write([
-      DailyTodo(id: 'move', date: start,
-        endDate: dayString(today.add(const Duration(days: 2))),
-        title: '跨月事项', colorValue: DailyTodoColors.mint,
-        startTime: '09:00', endTime: '10:00'),
+      DailyTodo(
+          id: 'move',
+          date: start,
+          endDate: dayString(today.add(const Duration(days: 2))),
+          title: '跨月事项',
+          colorValue: DailyTodoColors.mint,
+          startTime: '09:00',
+          endTime: '10:00'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 675, child: DailyTodosCalendar(userId: 310)),
     )));
     await tester.pumpAndSettle();
     final drop = tester.widget<DragTarget<String>>(
-      find.byKey(Key('daily_todo_drop_$targetDay')));
-    drop.onAcceptWithDetails!(DragTargetDetails<String>(
-      data: 'move', offset: Offset.zero));
+        find.byKey(Key('daily_todo_drop_$targetDay')));
+    drop.onAcceptWithDetails!(
+        DragTargetDetails<String>(data: 'move', offset: Offset.zero));
     await tester.pumpAndSettle();
     final saved = (await storage.read()).single;
     expect(saved.date, targetDay);
@@ -79,18 +97,21 @@ void main() {
     final repo = MockRepository();
     final employee = await repo.login('demo001', MockRepository.demoPassword);
     final members = await repo.companyMembers();
-    final otherTeam = members.singleWhere((user) => user.username == 'product01');
+    final otherTeam =
+        members.singleWhere((user) => user.username == 'product01');
     expect(members.map((user) => user.id), contains(employee.id));
     expect(await _submit(repo, [employee.id, otherTeam.id]), 'PENDING');
     final request = (await repo.issuedTasks()).items.single;
-    Future<List<TaskItem>> published() async => (await repo.tasks(personal: false))
-      .where((task) => task.name == '跨部门协作').toList();
+    Future<List<TaskItem>> published() async =>
+        (await repo.tasks(personal: false))
+            .where((task) => task.name == '跨部门协作')
+            .toList();
     expect(await published(), isEmpty);
 
     await repo.login('manager', MockRepository.demoPassword);
     expect(await repo.dispatchReviewInbox(), isEmpty);
     await expectLater(repo.reviewDispatchRequest(request.id, approve: true),
-      throwsA(isA<AppFailure>()));
+        throwsA(isA<AppFailure>()));
 
     await repo.login('leader', MockRepository.demoPassword);
     final pending = (await repo.dispatchReviewInbox()).single;
@@ -99,7 +120,7 @@ void main() {
     expect(pending.assigneeNames, containsAll([employee.name, otherTeam.name]));
     await repo.reviewDispatchRequest(request.id, approve: true);
     await expectLater(repo.reviewDispatchRequest(request.id, approve: true),
-      throwsA(isA<AppFailure>()));
+        throwsA(isA<AppFailure>()));
     expect(await repo.dispatchReviewInbox(), isEmpty);
 
     await repo.login(employee.username, MockRepository.demoPassword);
@@ -114,39 +135,67 @@ void main() {
     final disabled = <int>{};
     final repo = MockRepository(disabledUserIds: disabled);
     await repo.login('leader', MockRepository.demoPassword);
-    final before = (await repo.subordinatesTaskOverview()).singleWhere((m) => m.userId == 12);
-    final logged = (await repo.logs()).where((log) => log.authorId == before.userId).toList();
+    final before = (await repo.subordinatesTaskOverview())
+        .singleWhere((m) => m.userId == 12);
+    final logged = (await repo.logs())
+        .where((log) => log.authorId == before.userId)
+        .toList();
     expect(before.tasks, isNotEmpty);
     expect(logged, isNotEmpty);
     disabled.add(before.userId);
-    final after = (await repo.subordinatesTaskOverview()).singleWhere((m) => m.userId == before.userId);
+    final after = (await repo.subordinatesTaskOverview())
+        .singleWhere((m) => m.userId == before.userId);
     expect(after.isActive, isFalse);
-    expect(after.tasks.map((task) => task.id), before.tasks.map((task) => task.id));
-    expect((await repo.logs()).where((log) => log.authorId == before.userId).map((log) => log.id),
-      logged.map((log) => log.id));
-    expect((await repo.companyMembers()).map((user) => user.id), isNot(contains(before.userId)));
-    await expectLater(_submit(repo, [before.userId]), throwsA(isA<AppFailure>()));
-    await expectLater(repo.login('demo001', MockRepository.demoPassword), throwsA(isA<AppFailure>()));
-    expect(SubordinateTaskSummary.fromJson({'userId': 12, 'active': false}).isActive, isFalse);
+    expect(after.tasks.map((task) => task.id),
+        before.tasks.map((task) => task.id));
+    expect(
+        (await repo.logs())
+            .where((log) => log.authorId == before.userId)
+            .map((log) => log.id),
+        logged.map((log) => log.id));
+    expect((await repo.companyMembers()).map((user) => user.id),
+        isNot(contains(before.userId)));
+    await expectLater(
+        _submit(repo, [before.userId]), throwsA(isA<AppFailure>()));
+    await expectLater(repo.login('demo001', MockRepository.demoPassword),
+        throwsA(isA<AppFailure>()));
+    expect(
+        SubordinateTaskSummary.fromJson({'userId': 12, 'active': false})
+            .isActive,
+        isFalse);
   });
 
   test('云端事项请求携带结束日期和起止时间，旧响应不能误报保存成功', () async {
     var omitRange = false;
-    final repo = ApiRepository(baseUrl: 'https://example.test/api', client: MockClient((request) async {
-      expect(request.url.path, '/api/daily-items');
-      expect(request.method, 'POST');
-      final body = jsonDecode(request.body) as Map<String, dynamic>;
-      expect(body['date'], '2026-12-01');
-      expect(body['endDate'], '2026-12-02');
-      expect(body['startTime'], '09:00');
-      expect(body['endTime'], '11:00');
-      return http.Response.bytes(utf8.encode(jsonEncode({
-        'code': 0,
-        'data': {'id': 1, if (!omitRange) ...body, 'date': body['date'], 'title': body['title']},
-      })), 200, headers: {'content-type': 'application/json; charset=utf-8'});
-    }));
-    Future<DailyTodo> save() => repo.createDailyItem(date: '2026-12-01',
-      endDate: '2026-12-02', startTime: '09:00', endTime: '11:00', title: '同步事项');
+    final repo = ApiRepository(
+        baseUrl: 'https://example.test/api',
+        client: MockClient((request) async {
+          expect(request.url.path, '/api/daily-items');
+          expect(request.method, 'POST');
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          expect(body['date'], '2026-12-01');
+          expect(body['endDate'], '2026-12-02');
+          expect(body['startTime'], '09:00');
+          expect(body['endTime'], '11:00');
+          return http.Response.bytes(
+              utf8.encode(jsonEncode({
+                'code': 0,
+                'data': {
+                  'id': 1,
+                  if (!omitRange) ...body,
+                  'date': body['date'],
+                  'title': body['title']
+                },
+              })),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'});
+        }));
+    Future<DailyTodo> save() => repo.createDailyItem(
+        date: '2026-12-01',
+        endDate: '2026-12-02',
+        startTime: '09:00',
+        endTime: '11:00',
+        title: '同步事项');
     expect((await save()).endDate, '2026-12-02');
     omitRange = true;
     await expectLater(save(), throwsA(isA<AppFailure>()));

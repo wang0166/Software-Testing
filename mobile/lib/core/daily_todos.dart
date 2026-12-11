@@ -26,15 +26,19 @@ class DailyTodo {
   final bool completed;
   final int colorValue;
   final String? startTime; // local HH:mm
-  final String? endTime;   // local HH:mm
+  final String? endTime; // local HH:mm
   final int sortOrder;
 
   const DailyTodo({
-    required this.id, required this.date, required this.title,
+    required this.id,
+    required this.date,
+    required this.title,
     String? endDate,
-    this.note = '', this.completed = false,
+    this.note = '',
+    this.completed = false,
     this.colorValue = DailyTodoColors.defaultColor,
-    this.startTime, this.endTime,
+    this.startTime,
+    this.endTime,
     this.sortOrder = 0,
   }) : _endDate = endDate;
 
@@ -43,16 +47,22 @@ class DailyTodo {
 
   static bool validDate(String date) {
     final parsed = DateTime.tryParse(date);
-    return parsed != null && _datePattern.hasMatch(date) && dayString(parsed) == date;
+    return parsed != null &&
+        _datePattern.hasMatch(date) &&
+        dayString(parsed) == date;
   }
 
-  static bool validTimeRange(String? start, String? end, {bool acrossDays = false}) {
+  static bool validTimeRange(String? start, String? end,
+      {bool acrossDays = false}) {
     if (start == null || end == null) return start == null && end == null;
-    return _timePattern.hasMatch(start) && _timePattern.hasMatch(end) &&
-      (acrossDays || end.compareTo(start) > 0);
+    return _timePattern.hasMatch(start) &&
+        _timePattern.hasMatch(end) &&
+        (acrossDays || end.compareTo(start) > 0);
   }
 
-  bool get hasValidRange => validDate(date) && validDate(endDate) &&
+  bool get hasValidRange =>
+      validDate(date) &&
+      validDate(endDate) &&
       endDate.compareTo(date) >= 0 &&
       validTimeRange(startTime, endTime, acrossDays: date != endDate);
 
@@ -63,12 +73,13 @@ class DailyTodo {
   DailyTodo moveTo(String targetDate, {String? fromDate}) {
     DateTime utcDay(String date) => DateTime.parse('${date}T00:00:00Z');
     final delta = utcDay(targetDate).difference(utcDay(fromDate ?? date));
-    return copyWith(date: dayString(utcDay(date).add(delta)),
-      endDate: dayString(utcDay(endDate).add(delta)));
+    return copyWith(
+        date: dayString(utcDay(date).add(delta)),
+        endDate: dayString(utcDay(endDate).add(delta)));
   }
 
-  String get timeLabel => startTime != null && endTime != null
-      ? '$startTime–$endTime' : '全天';
+  String get timeLabel =>
+      startTime != null && endTime != null ? '$startTime–$endTime' : '全天';
 
   factory DailyTodo.fromJson(dynamic value) {
     final j = mapOf(value);
@@ -77,21 +88,32 @@ class DailyTodo {
     String? parseTime(dynamic value) {
       final time = _optional(value);
       return time != null && time.length == 8 && time.endsWith(':00')
-        ? time.substring(0, 5) : time;
+          ? time.substring(0, 5)
+          : time;
     }
+
     final start = parseTime(j['startTime']);
     final end = parseTime(j['endTime']);
     return DailyTodo(
-      id: textOf(j['id']), date: textOf(j['date'], textOf(j['startDate'])),
+      id: textOf(j['id']),
+      date: textOf(j['date'], textOf(j['startDate'])),
       endDate: _optional(j['endDate']),
-      title: textOf(j['title']), note: textOf(j['note']),
+      title: textOf(j['title']),
+      note: textOf(j['note']),
       completed: j['completed'] == true,
       colorValue: DailyTodoColors.choices.contains(decodedColor)
-          ? decodedColor! : DailyTodoColors.defaultColor,
+          ? decodedColor!
+          : DailyTodoColors.defaultColor,
       startTime: validTimeRange(start, end,
-        acrossDays: textOf(j['endDate'], textOf(j['date'])) != textOf(j['date'])) ? start : null,
+              acrossDays:
+                  textOf(j['endDate'], textOf(j['date'])) != textOf(j['date']))
+          ? start
+          : null,
       endTime: validTimeRange(start, end,
-        acrossDays: textOf(j['endDate'], textOf(j['date'])) != textOf(j['date'])) ? end : null,
+              acrossDays:
+                  textOf(j['endDate'], textOf(j['date'])) != textOf(j['date']))
+          ? end
+          : null,
       sortOrder: intOf(j['sortOrder']),
     );
   }
@@ -102,30 +124,50 @@ class DailyTodo {
   }
 
   Map<String, dynamic> toJson() => {
-    'id': id, 'date': date, 'title': title, 'note': note,
-    'completed': completed, 'colorValue': colorValue,
-    'endDate': endDate, 'startTime': startTime, 'endTime': endTime,
-    'sortOrder': sortOrder,
-  };
+        'id': id,
+        'date': date,
+        'title': title,
+        'note': note,
+        'completed': completed,
+        'colorValue': colorValue,
+        'endDate': endDate,
+        'startTime': startTime,
+        'endTime': endTime,
+        'sortOrder': sortOrder,
+      };
 
   DailyTodo copyWith({
-    String? id, String? date, String? endDate, String? title, String? note, bool? completed,
-    int? colorValue, String? startTime, String? endTime,
+    String? id,
+    String? date,
+    String? endDate,
+    String? title,
+    String? note,
+    bool? completed,
+    int? colorValue,
+    String? startTime,
+    String? endTime,
     int? sortOrder,
     bool clearTime = false,
   }) {
     // Moving a multi-day item moves its entire duration, not just its start.
     final nextDate = date ?? this.date;
     var nextEndDate = endDate ?? this.endDate;
-    if (date != null && date != this.date && endDate == null &&
-        validDate(date) && validDate(this.date) && validDate(this.endDate)) {
+    if (date != null &&
+        date != this.date &&
+        endDate == null &&
+        validDate(date) &&
+        validDate(this.date) &&
+        validDate(this.endDate)) {
       DateTime utcDay(String v) => DateTime.parse('${v}T00:00:00Z');
       final delta = utcDay(date).difference(utcDay(this.date));
       nextEndDate = dayString(utcDay(this.endDate).add(delta));
     }
     return DailyTodo(
-      id: id ?? this.id, date: nextDate, endDate: nextEndDate,
-      title: title ?? this.title, note: note ?? this.note,
+      id: id ?? this.id,
+      date: nextDate,
+      endDate: nextEndDate,
+      title: title ?? this.title,
+      note: note ?? this.note,
       completed: completed ?? this.completed,
       colorValue: colorValue ?? this.colorValue,
       startTime: clearTime ? null : (startTime ?? this.startTime),
@@ -142,27 +184,34 @@ List<DailyTodo> moveDailyTodoToDate(
     List<DailyTodo> items, String itemId, String targetDate) {
   final parsed = DateTime.tryParse(targetDate);
   if (parsed == null || dayString(parsed) != targetDate) return [...items];
-  return [for (final item in items)
-    if (item.id == itemId && item.date != targetDate)
-      item.moveTo(targetDate)
-    else
-      item];
+  return [
+    for (final item in items)
+      if (item.id == itemId && item.date != targetDate)
+        item.moveTo(targetDate)
+      else
+        item
+  ];
 }
 
 /// Reorders only items on the selected date; records on other dates are intact.
 /// newIndex is already adjusted by ReorderableListView.onReorderItem.
 List<DailyTodo> reorderDailyTodosForDay(
     List<DailyTodo> items, String date, int oldIndex, int newIndex) {
-  final dayItems = items.where((item) => item.overlaps(from: date, to: date)).toList();
-  if (oldIndex < 0 || oldIndex >= dayItems.length ||
-      newIndex < 0 || newIndex >= dayItems.length) {
+  final dayItems =
+      items.where((item) => item.overlaps(from: date, to: date)).toList();
+  if (oldIndex < 0 ||
+      oldIndex >= dayItems.length ||
+      newIndex < 0 ||
+      newIndex >= dayItems.length) {
     return [...items];
   }
   final moved = dayItems.removeAt(oldIndex);
   dayItems.insert(newIndex, moved);
   var next = 0;
-  return [for (final item in items)
-    if (item.overlaps(from: date, to: date)) dayItems[next++] else item];
+  return [
+    for (final item in items)
+      if (item.overlaps(from: date, to: date)) dayItems[next++] else item
+  ];
 }
 
 class DailyTodoStorage {
@@ -179,9 +228,13 @@ class DailyTodoStorage {
     try {
       final values = jsonDecode(raw);
       if (values is! List) throw const FormatException('非数组结构');
-      return values.map(DailyTodo.fromJson).where((item) =>
-        item.id.isNotEmpty && DateTime.tryParse(item.date) != null &&
-        item.title.trim().isNotEmpty).toList();
+      return values
+          .map(DailyTodo.fromJson)
+          .where((item) =>
+              item.id.isNotEmpty &&
+              DateTime.tryParse(item.date) != null &&
+              item.title.trim().isNotEmpty)
+          .toList();
     } catch (_) {
       throw const FormatException('每日事项本地记录读取失败，请先备份数据，不会自动覆盖');
     }
@@ -190,8 +243,8 @@ class DailyTodoStorage {
   Future<void> write(List<DailyTodo> items) async {
     if (userId <= 0) throw StateError('未登录，不能保存每日事项');
     final prefs = await SharedPreferences.getInstance();
-    final ok = await prefs.setString(_key,
-        jsonEncode(items.map((e) => e.toJson()).toList()));
+    final ok = await prefs.setString(
+        _key, jsonEncode(items.map((e) => e.toJson()).toList()));
     if (!ok) throw StateError('保存每日事项失败');
   }
 }

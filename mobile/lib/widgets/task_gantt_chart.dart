@@ -95,11 +95,15 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
         children: [
           Row(
             children: [
-              const Icon(Icons.view_timeline_rounded, color: Palette.primary, size: 20),
+              const Icon(Icons.view_timeline_rounded,
+                  color: Palette.primary, size: 20),
               const SizedBox(width: 7),
               const Expanded(
                 child: Text('任务时间甘特图',
-                    style: TextStyle(color: Palette.deep, fontSize: 16, fontWeight: FontWeight.w900)),
+                    style: TextStyle(
+                        color: Palette.deep,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900)),
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
@@ -108,7 +112,10 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text('${spans.length} 项',
-                    style: const TextStyle(color: Palette.primary, fontSize: 11, fontWeight: FontWeight.w800)),
+                    style: const TextStyle(
+                        color: Palette.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800)),
               ),
             ],
           ),
@@ -128,7 +135,10 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
                       alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.only(left: 4),
                       child: const Text('任务名称',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Palette.deep)),
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: Palette.deep)),
                     ),
                     for (final span in visibleSpans) _label(span.task),
                   ],
@@ -201,7 +211,10 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
               Text(task.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Palette.deep, fontSize: 12, fontWeight: FontWeight.w800)),
+                  style: const TextStyle(
+                      color: Palette.deep,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800)),
               const SizedBox(height: 3),
               Text(task.statusLabel,
                   style: const TextStyle(color: Palette.muted, fontSize: 10)),
@@ -217,8 +230,11 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
       height: _headerHeight,
       width: _columnWidth,
       decoration: BoxDecoration(
-        color: isToday ? Palette.sage :
-            date.weekday >= 6 ? const Color(0xFFFFF8EE) : const Color(0xFFF7FAF8),
+        color: isToday
+            ? Palette.sage
+            : date.weekday >= 6
+                ? const Color(0xFFFFF8EE)
+                : const Color(0xFFF7FAF8),
         border: const Border(right: BorderSide(color: Palette.divider)),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(3)),
       ),
@@ -226,8 +242,10 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text('${date.day}',
-              style: TextStyle(color: isToday ? Palette.primary : Palette.deep,
-                  fontSize: 12, fontWeight: FontWeight.w800)),
+              style: TextStyle(
+                  color: isToday ? Palette.primary : Palette.deep,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800)),
           Text('周${weekdays[date.weekday - 1]}',
               style: const TextStyle(color: Palette.muted, fontSize: 9)),
         ],
@@ -235,7 +253,8 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
     );
   }
 
-  Widget _timelineRow(DateTime start, int count, double width, GanttTaskSpan span) {
+  Widget _timelineRow(
+      DateTime start, int count, double width, GanttTaskSpan span) {
     final barWidth = span.dayCount * _columnWidth;
     return SizedBox(
       height: _rowHeight,
@@ -249,9 +268,12 @@ class _TaskGanttChartState extends State<TaskGanttChart> {
                   width: _columnWidth,
                   height: _rowHeight,
                   decoration: BoxDecoration(
-                    color: dayString(start.add(Duration(days: index))) == todayChina
+                    color: dayString(start.add(Duration(days: index))) ==
+                            todayChina
                         ? Palette.sage.withValues(alpha: .55)
-                        : index.isOdd ? const Color(0xFFFAFCFB) : Colors.white,
+                        : index.isOdd
+                            ? const Color(0xFFFAFCFB)
+                            : Colors.white,
                     border: const Border(
                       right: BorderSide(color: Palette.divider),
                       bottom: BorderSide(color: Palette.divider),

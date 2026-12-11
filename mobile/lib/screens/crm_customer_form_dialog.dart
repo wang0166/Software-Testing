@@ -1,0 +1,206 @@
+import 'package:flutter/material.dart';
+import '../crm/crm_models.dart';
+
+/// Shared create/edit form. Sensitive contact details are deliberately not
+/// edited or cached here; those remain server-authorized fields.
+class CrmCustomerFormDialog extends StatefulWidget {
+  final CrmCustomer? initial;
+  final bool editMembership;
+  final bool fullPage;
+  final bool editBasic;
+  const CrmCustomerFormDialog({super.key, this.initial, this.editMembership = true, this.fullPage = false, this.editBasic = true});
+
+  @override
+  State<CrmCustomerFormDialog> createState() => _CrmCustomerFormDialogState();
+}
+
+class _CrmCustomerFormDialogState extends State<CrmCustomerFormDialog> {
+  final _form = GlobalKey<FormState>();
+  late final TextEditingController _name;
+  late final TextEditingController _expires;
+  late final TextEditingController _remark;
+  late String _category;
+  late String _business;
+  late String _tier;
+  late List<String> _businessOptions;
+  late List<String> _tierOptions;
+  static const _businesses = [
+    '会员服务', '线上商城', '演出活动', '高端私宴', '企业参访', '线下沙龙',
+  ];
+  static const _tiers = [
+    '普通客户', '银卡会员', '金卡会员', '尊享会员', '演出年卡', '企业客户',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.initial;
+    _name = TextEditingController(text: c?.name ?? '');
+    _expires = TextEditingController(text: c?.memberExpiresAt ?? '');
+    _remark = TextEditingController(text: c?.remark ?? '');
+    _category = c?.category == 'COMPANY' ? 'COMPANY' : 'PERSON';
+    _businessOptions = [
+      ..._businesses,
+      if (c != null && c.business.isNotEmpty && !_businesses.contains(c.business)) c.business,
+    ];
+    _tierOptions = [
+      ..._tiers,
+      if (c != null && c.memberTier.isNotEmpty && !_tiers.contains(c.memberTier)) c.memberTier,
+    ];
+    _business = c != null && _businessOptions.contains(c.business) ? c.business : _businessOptions.first;
+    _tier = c != null && _tierOptions.contains(c.memberTier) ? c.memberTier : _tierOptions.first;
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _expires.dispose();
+    _remark.dispose();
+    super.dispose();
+  }
+
+  String? _dateValidator(String? value) {
+    final text = value?.trim() ?? '';
+    if (text.isEmpty) {
+      return null;
+    }
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null || text.length != 10) {
+      return '请选择有效日期';
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final editing = widget.initial != null;
+    final content = SizedBox(
+        width: (MediaQuery.sizeOf(context).width - 64).clamp(220.0, 440.0).toDouble(),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  key: const Key('crm_customer_name'),
+                  controller: _name, readOnly: !widget.editBasic,
+                  maxLength: 60,
+                  decoration: const InputDecoration(labelText: '客户名称 *'),
+                  validator: (value) {
+                    final length = value?.trim().length ?? 0;
+                    return length < 2 || length > 60 ? '请输入 2–60 个字符' : null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _category,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '客户类型'),
+                  items: const [
+                    DropdownMenuItem(value: 'PERSON', child: Text('个人客户')),
+                    DropdownMenuItem(value: 'COMPANY', child: Text('企业客户')),
+                  ],
+                  onChanged: editing ? null : (value) => setState(() {
+                    _category = value ?? _category;
+                    _tier = _category == 'COMPANY' ? '企业客户' : '普通客户';
+                    _expires.clear();
+                  }),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: _business,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: '主要业务'),
+                  items: _businessOptions.map((value) => DropdownMenuItem(
+                    value: value, child: Text(value))).toList(),
+                  onChanged: widget.editBasic ? (value) => setState(() => _business = value ?? _business) : null,
+                ),
+                const SizedBox(height: 18),
+                if (_category == 'PERSON' && widget.editMembership) ...[
+                  const Align(alignment: Alignment.centerLeft, child: Text('会员资格', style: TextStyle(fontWeight: FontWeight.w800))),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    key: ValueKey('tier_$_category'), initialValue: _tier,
+                    isExpanded: true, decoration: const InputDecoration(labelText: '会员等级'),
+                    items: _tierOptions.where((v) => v != '企业客户' || v == _tier).map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => setState(() { _tier = v ?? _tier; if (_tier == '普通客户') { _expires.clear(); } }),
+                  ),
+                  if (_tier != '普通客户') ...[
+                    const SizedBox(height: 12),
+                    TextFormField(key: const Key('crm_member_expiry'), controller: _expires,
+                      readOnly: true, validator: _dateValidator,
+                      decoration: InputDecoration(labelText: '会员有效期至', hintText: '选择日期',
+                        suffixIcon: IconButton(tooltip: '清除有效期', icon: const Icon(Icons.close), onPressed: () => setState(_expires.clear))),
+                      onTap: () async {
+                        final now = DateTime.now();
+                        final first = DateTime(2000), last = DateTime(2100, 12, 31);
+                        final parsed = DateTime.tryParse(_expires.text) ?? now;
+                        final initial = parsed.isBefore(first) || parsed.isAfter(last) ? now : parsed;
+                        final picked = await showDatePicker(context: context, initialDate: initial, firstDate: first, lastDate: last);
+                        if (picked != null && mounted) {
+                          setState(() => _expires.text = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}');
+                        }
+                      }),
+                  ],
+                ] else if (editing && _category == 'PERSON') ...[
+                  Align(alignment: Alignment.centerLeft, child: Text('会员等级：$_tier（仅授权人员可调整）')),
+                  const SizedBox(height: 12),
+                ],
+                const Align(alignment: Alignment.centerLeft, child: Text('服务备注', style: TextStyle(fontWeight: FontWeight.w800))),
+                const SizedBox(height: 8),
+                TextFormField(
+                  key: const Key('crm_customer_remark'),
+                  controller: _remark, readOnly: !widget.editBasic,
+                  maxLines: 2,
+                  maxLength: 200,
+                  decoration: const InputDecoration(labelText: '客户备注（选填）'),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  editing ? '保存后更新原客户编号对应的资料，不会新建档案。商城会员与年卡请在详情对应卡片关联，订单与履约历史不在此表修改。' : '保存后创建唯一客户档案。商城会员与年卡可在客户详情关联。',
+                  style: TextStyle(fontSize: 11, color: Colors.black54),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    final actions = <Widget>[
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          key: const Key('crm_customer_save'),
+          onPressed: () {
+            if (_form.currentState?.validate() != true) {
+              return;
+            }
+            Navigator.pop(context, <String, String>{
+              'name': _name.text.trim(),
+              'category': _category,
+              'business': _business,
+              'tier': _tier,
+              'memberExpiresAt': _expires.text.trim(),
+              'linkedMallMemberId': widget.initial?.linkedMallMemberId ?? '',
+              'linkedTicketCardId': widget.initial?.linkedTicketCardId ?? '',
+              'remark': _remark.text.trim(),
+            });
+          },
+          child: Text(editing ? '保存修改' : '保存档案'),
+        ),
+      ];
+    if (widget.fullPage) {
+      return Scaffold(
+        appBar: AppBar(title: Text(editing ? '编辑客户资料' : '新增客户档案')),
+        body: SafeArea(child: Column(children: [
+          Expanded(child: Align(alignment: Alignment.topCenter, child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0), child: content))),
+          Padding(padding: const EdgeInsets.all(16), child: Row(mainAxisAlignment: MainAxisAlignment.end, children: actions)),
+        ])),
+      );
+    }
+    return AlertDialog(title: Text(editing ? '编辑客户资料' : '新增客户档案'), content: content, actions: actions);
+  }
+}

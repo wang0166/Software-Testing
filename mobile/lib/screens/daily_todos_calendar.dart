@@ -14,8 +14,8 @@ class DailyTodosCalendar extends StatefulWidget {
   final int userId;
   final PandoraRepository? repo;
   final HolidayCalendarService? holidayService;
-  const DailyTodosCalendar({super.key, required this.userId,
-    this.repo, this.holidayService});
+  const DailyTodosCalendar(
+      {super.key, required this.userId, this.repo, this.holidayService});
   @override
   State<DailyTodosCalendar> createState() => _DailyTodosCalendarState();
 }
@@ -59,8 +59,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     final requestId = ++_holidayRequestId;
     final first = DateTime(_month.year, _month.month, 1);
     final last = DateTime(_month.year, _month.month + 1, 0);
-    _applyHolidayRequest(service.loadRange(first, last,
-      forceRefresh: forceRefresh), requestId);
+    _applyHolidayRequest(
+        service.loadRange(first, last, forceRefresh: forceRefresh), requestId);
   }
 
   Future<void> _applyHolidayRequest(
@@ -99,14 +99,24 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
   }
 
   Future<void> _reload() async {
-    if (mounted) setState(() { _loading = true; _loadError = null; });
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       await _loadItems();
       if (!mounted) return;
-      setState(() { _loading = false; });
+      setState(() {
+        _loading = false;
+      });
     } catch (e) {
       if (!mounted) return;
-      setState(() { _loadError = '$e'; _loading = false; });
+      setState(() {
+        _loadError = '$e';
+        _loading = false;
+      });
     }
   }
 
@@ -116,15 +126,16 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     final firstDay = DateTime(_month.year, _month.month, 1);
     final from = dayString(firstDay);
     final to = dayString(DateTime(_month.year, _month.month,
-      DateUtils.getDaysInMonth(_month.year, _month.month)));
+        DateUtils.getDaysInMonth(_month.year, _month.month)));
     if (repo == null) {
       _items = await _storage.read();
       return;
     }
     final cloud = await repo.dailyItems(from: from, to: to);
     _items = [
-      ..._items.where((e) => !e.overlaps(from: from, to: to) &&
-        !cloud.any((updated) => updated.id == e.id)),
+      ..._items.where((e) =>
+          !e.overlaps(from: from, to: to) &&
+          !cloud.any((updated) => updated.id == e.id)),
       ...cloud,
     ];
   }
@@ -134,7 +145,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     setState(() {
       _month = newMonth;
       final days = DateUtils.getDaysInMonth(newMonth.year, newMonth.month);
-      _selected = DateTime(newMonth.year, newMonth.month, _selected.day.clamp(1, days).toInt());
+      _selected = DateTime(
+          newMonth.year, newMonth.month, _selected.day.clamp(1, days).toInt());
       _holidayView = null;
     });
     if (widget.repo != null) _reload();
@@ -168,8 +180,10 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     final position = render.globalToLocal(globalPosition);
     final width = render.size.width;
     final height = render.size.height;
-    if (position.dy < -85 || position.dy > height + 15 ||
-        position.dx < -45 || position.dx > width + 45) {
+    if (position.dy < -85 ||
+        position.dy > height + 15 ||
+        position.dx < -45 ||
+        position.dx > width + 45) {
       return null;
     }
     // Do not turn the entire first/last weekday column into a flip zone.
@@ -201,8 +215,10 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     _monthDragHoverTimer = Timer(const Duration(milliseconds: 650), () {
       _monthDragHoverTimer = null;
       // Re-check the actual held pointer and direction on every tick.
-      if (!mounted || session != _dragSession ||
-          _monthHoverDirection != delta || _activeMonthEdge != delta) {
+      if (!mounted ||
+          session != _dragSession ||
+          _monthHoverDirection != delta ||
+          _activeMonthEdge != delta) {
         _cancelMonthHover();
         return;
       }
@@ -216,8 +232,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     _cancelMonthHover();
     _dragSession++;
     // Only one physically pressed pointer may control month navigation.
-    _dragPointer = _pressedPointers.length == 1
-        ? _pressedPointers.keys.single : null;
+    _dragPointer =
+        _pressedPointers.length == 1 ? _pressedPointers.keys.single : null;
     setState(() {
       _draggingTodoId = itemId;
       _dragOriginMonth = DateTime(_month.year, _month.month);
@@ -265,8 +281,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
       _dragOriginHolidayView = null;
       if (changedMonth) {
         final days = DateUtils.getDaysInMonth(_month.year, _month.month);
-        _selected = DateTime(_month.year, _month.month,
-            _selected.day.clamp(1, days).toInt());
+        _selected = DateTime(
+            _month.year, _month.month, _selected.day.clamp(1, days).toInt());
       }
     });
     // A canceled drag still leaves the user on the last visible month.
@@ -288,32 +304,35 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
 
   /// Long-press a task, hover any calendar edge or month arrow to page.
   Widget _monthDragArrow(int delta) => DragTarget<String>(
-    key: Key(delta < 0 ? 'daily_todo_drag_prev_month'
-      : 'daily_todo_drag_next_month'),
-    onWillAcceptWithDetails: (details) => !_saving &&
-      _items.any((item) => item.id == details.data),
-    // Arrow targets are visual only during drag. The panel Listener owns
-    // all edge timing, including direction changes and pointer release.
-    builder: (context, candidates, rejected) => Container(
-      decoration: BoxDecoration(
-        color: candidates.isNotEmpty ? Palette.rose : Colors.transparent,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: IconButton(
-        onPressed: _draggingTodoId == null ? () => _moveMonth(delta) : null,
-        tooltip: delta < 0 ? '上个月 · 长按事项靠左边缘连续翻月' : '下个月 · 长按事项靠右边缘连续翻月',
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-        style: IconButton.styleFrom(
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-        icon: Icon(delta < 0 ? Icons.chevron_left_rounded
-          : Icons.chevron_right_rounded),
-      ),
-    ),
-  );
+        key: Key(delta < 0
+            ? 'daily_todo_drag_prev_month'
+            : 'daily_todo_drag_next_month'),
+        onWillAcceptWithDetails: (details) =>
+            !_saving && _items.any((item) => item.id == details.data),
+        // Arrow targets are visual only during drag. The panel Listener owns
+        // all edge timing, including direction changes and pointer release.
+        builder: (context, candidates, rejected) => Container(
+          decoration: BoxDecoration(
+            color: candidates.isNotEmpty ? Palette.rose : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: IconButton(
+            onPressed: _draggingTodoId == null ? () => _moveMonth(delta) : null,
+            tooltip: delta < 0 ? '上个月 · 长按事项靠左边缘连续翻月' : '下个月 · 长按事项靠右边缘连续翻月',
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+            style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+            icon: Icon(delta < 0
+                ? Icons.chevron_left_rounded
+                : Icons.chevron_right_rounded),
+          ),
+        ),
+      );
 
   void _selectCalendarDate(DateTime date) {
-    final differentMonth = date.month != _month.month || date.year != _month.year;
+    final differentMonth =
+        date.month != _month.month || date.year != _month.year;
     setState(() {
       _selected = DateUtils.dateOnly(date);
       if (differentMonth) {
@@ -329,12 +348,15 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
 
   Future<void> _chooseDate() async {
     final date = await showDatePicker(
-      context: context, initialDate: _selected,
-      firstDate: DateTime(2000), lastDate: DateTime(2100),
+      context: context,
+      initialDate: _selected,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
       helpText: '选择每日事项日期',
     );
     if (date != null && mounted) {
-      final changedMonth = date.year != _month.year || date.month != _month.month;
+      final changedMonth =
+          date.year != _month.year || date.month != _month.month;
       setState(() {
         _selected = DateTime(date.year, date.month, date.day);
         _month = DateTime(date.year, date.month);
@@ -346,8 +368,9 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
   }
 
   List<DailyTodo> get _selectedItems => _items
-      .where((item) => item.overlaps(from: dayString(_selected),
-        to: dayString(_selected))).toList();
+      .where((item) =>
+          item.overlaps(from: dayString(_selected), to: dayString(_selected)))
+      .toList();
 
   Future<bool> _save(List<DailyTodo> updated) async {
     if (_saving) return false;
@@ -361,19 +384,24 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
       } else {
         final previousIds = _items.map((item) => item.id).toSet();
         final nextIds = normalized.map((item) => item.id).toSet();
-        for (final removed in _items.where((item) => !nextIds.contains(item.id))) {
+        for (final removed
+            in _items.where((item) => !nextIds.contains(item.id))) {
           await repo.deleteDailyItem(removed.id);
         }
         final saved = <DailyTodo>[];
         for (final item in normalized) {
           saved.add(previousIds.contains(item.id)
-            ? await repo.updateDailyItem(item)
-            : await repo.createDailyItem(
-                date: item.date, endDate: item.endDate,
-                title: item.title, note: item.note,
-                completed: item.completed, colorValue: item.colorValue,
-                startTime: item.startTime, endTime: item.endTime,
-                sortOrder: item.sortOrder));
+              ? await repo.updateDailyItem(item)
+              : await repo.createDailyItem(
+                  date: item.date,
+                  endDate: item.endDate,
+                  title: item.title,
+                  note: item.note,
+                  completed: item.completed,
+                  colorValue: item.colorValue,
+                  startTime: item.startTime,
+                  endTime: item.endTime,
+                  sortOrder: item.sortOrder));
         }
         updated = saved;
       }
@@ -396,9 +424,12 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
 
   List<DailyTodo> _withSortOrder(List<DailyTodo> items) {
     final perDay = <String, int>{};
-    return [for (final item in items)
-      item.copyWith(sortOrder: perDay.update(item.date, (value) => value + 1,
-        ifAbsent: () => 0))];
+    return [
+      for (final item in items)
+        item.copyWith(
+            sortOrder: perDay.update(item.date, (value) => value + 1,
+                ifAbsent: () => 0))
+    ];
   }
 
   Future<void> _delete(DailyTodo item) async {
@@ -446,7 +477,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
             final picked = await showDatePicker(
               context: ctx,
               initialDate: DateTime.tryParse(draftDate) ?? _selected,
-              firstDate: DateTime(2000), lastDate: DateTime(2100),
+              firstDate: DateTime(2000),
+              lastDate: DateTime(2100),
               helpText: '选择事项的目标日期',
             );
             if (picked != null && dialogContext.mounted) {
@@ -456,11 +488,15 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                 final oldStart = DateTime.tryParse(draftDate);
                 final oldEnd = DateTime.tryParse(draftEndDate);
                 if (oldStart != null && oldEnd != null) {
-                  final oldStartUtc = DateTime.utc(oldStart.year, oldStart.month, oldStart.day);
-                  final nextStartUtc = DateTime.utc(picked.year, picked.month, picked.day);
-                  final oldEndUtc = DateTime.utc(oldEnd.year, oldEnd.month, oldEnd.day);
+                  final oldStartUtc =
+                      DateTime.utc(oldStart.year, oldStart.month, oldStart.day);
+                  final nextStartUtc =
+                      DateTime.utc(picked.year, picked.month, picked.day);
+                  final oldEndUtc =
+                      DateTime.utc(oldEnd.year, oldEnd.month, oldEnd.day);
                   final delta = nextStartUtc.difference(oldStartUtc).inDays;
-                  draftEndDate = dayString(oldEndUtc.add(Duration(days: delta)));
+                  draftEndDate =
+                      dayString(oldEndUtc.add(Duration(days: delta)));
                 }
                 draftDate = nextDate;
                 timeError = null;
@@ -477,7 +513,10 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
               helpText: '选择事项结束日期',
             );
             if (picked != null && dialogContext.mounted) {
-              setDialogState(() { draftEndDate = dayString(picked); timeError = null; });
+              setDialogState(() {
+                draftEndDate = dayString(picked);
+                timeError = null;
+              });
             }
           }
 
@@ -490,13 +529,18 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
               helpText: isStart ? '选择开始时间' : '选择结束时间',
               initialEntryMode: TimePickerEntryMode.input,
               builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true),
+                data: MediaQuery.of(context)
+                    .copyWith(alwaysUse24HourFormat: true),
                 child: child!,
               ),
             );
             if (picked != null && dialogContext.mounted) {
               setDialogState(() {
-                if (isStart) { start = picked; } else { end = picked; }
+                if (isStart) {
+                  start = picked;
+                } else {
+                  end = picked;
+                }
                 timeError = null;
               });
             }
@@ -510,7 +554,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
             ]),
             content: SizedBox(
               width: 370,
-              child: SingleChildScrollView(child: Column(
+              child: SingleChildScrollView(
+                  child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -520,7 +565,7 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                     icon: const Icon(Icons.calendar_month_rounded, size: 18),
                     label: Text('日期：$draftDate'),
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 42)),
+                        minimumSize: const Size(0, 42)),
                   ),
                   const SizedBox(height: 6),
                   OutlinedButton.icon(
@@ -531,44 +576,52 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                   ),
                   const SizedBox(height: 6),
                   const Text('长按事项拖至日历右边缘，可连续翻到任意未来月份再放下',
-                    style: TextStyle(color: Palette.muted, fontSize: 11)),
+                      style: TextStyle(color: Palette.muted, fontSize: 11)),
                   const SizedBox(height: 12),
                   TextFormField(
                     key: const Key('daily_todo_title_input'),
                     initialValue: draftTitle,
                     onChanged: (value) => draftTitle = value,
-                    maxLength: 100, autofocus: true,
+                    maxLength: 100,
+                    autofocus: true,
                     decoration: InputDecoration(
-                      labelText: '事项名称', errorText: errorText,
+                      labelText: '事项名称',
+                      errorText: errorText,
                       prefixIcon: const Icon(Icons.favorite_border_rounded),
                     ),
                   ),
                   TextFormField(
                     initialValue: draftNote,
                     onChanged: (value) => draftNote = value,
-                    maxLength: 500, maxLines: 2,
+                    maxLength: 500,
+                    maxLines: 2,
                     decoration: const InputDecoration(labelText: '补充说明（选填）'),
                   ),
                   const SizedBox(height: 12),
-                  const Text('事项颜色', style: TextStyle(
-                      fontWeight: FontWeight.w800, color: Palette.deep)),
+                  const Text('事项颜色',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800, color: Palette.deep)),
                   const SizedBox(height: 8),
                   Wrap(spacing: 10, runSpacing: 8, children: [
                     for (final color in DailyTodoColors.choices)
                       Semantics(
-                        label: '事项颜色 ${DailyTodoColors.choices.indexOf(color) + 1}',
+                        label:
+                            '事项颜色 ${DailyTodoColors.choices.indexOf(color) + 1}',
                         child: InkWell(
                           key: Key('daily_todo_color_$color'),
                           onTap: () => setDialogState(() => draftColor = color),
                           borderRadius: BorderRadius.circular(18),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 150),
-                            width: 38, height: 38,
+                            width: 38,
+                            height: 38,
                             decoration: BoxDecoration(
-                              color: Color(color), shape: BoxShape.circle,
+                              color: Color(color),
+                              shape: BoxShape.circle,
                               border: Border.all(
                                 color: draftColor == color
-                                    ? Palette.deep : Colors.white,
+                                    ? Palette.deep
+                                    : Colors.white,
                                 width: draftColor == color ? 2.5 : 1.5,
                               ),
                             ),
@@ -581,11 +634,13 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                       ),
                   ]),
                   const SizedBox(height: 14),
-                  const Text('时间安排（选填）', style: TextStyle(
-                      fontWeight: FontWeight.w800, color: Palette.deep)),
+                  const Text('时间安排（选填）',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w800, color: Palette.deep)),
                   const SizedBox(height: 6),
                   Row(children: [
-                    Expanded(child: OutlinedButton.icon(
+                    Expanded(
+                        child: OutlinedButton.icon(
                       key: const Key('daily_todo_start_time'),
                       onPressed: () => pickTime(true),
                       icon: const Icon(Icons.schedule_rounded, size: 17),
@@ -599,7 +654,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                       padding: EdgeInsets.symmetric(horizontal: 5),
                       child: Text('—', style: TextStyle(color: Palette.muted)),
                     ),
-                    Expanded(child: OutlinedButton.icon(
+                    Expanded(
+                        child: OutlinedButton.icon(
                       key: const Key('daily_todo_end_time'),
                       onPressed: () => pickTime(false),
                       icon: const Icon(Icons.schedule_rounded, size: 17),
@@ -611,22 +667,28 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                     )),
                   ]),
                   if (start != null || end != null)
-                    Align(alignment: Alignment.centerRight, child: TextButton(
-                      key: const Key('daily_todo_clear_time'),
-                      onPressed: () => setDialogState(() {
-                        start = null; end = null; timeError = null;
-                      }),
-                      child: const Text('清除时间 · 全天事项'),
-                    )),
+                    Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          key: const Key('daily_todo_clear_time'),
+                          onPressed: () => setDialogState(() {
+                            start = null;
+                            end = null;
+                            timeError = null;
+                          }),
+                          child: const Text('清除时间 · 全天事项'),
+                        )),
                   if (timeError != null)
-                    Text(timeError!, style: const TextStyle(
-                      fontSize: 12, color: Colors.red)),
+                    Text(timeError!,
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.red)),
                 ],
               )),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('取消')),
+              TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('取消')),
               FilledButton(
                 key: const Key('daily_todo_save_button'),
                 onPressed: () {
@@ -637,19 +699,26 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                   final startText = start == null ? null : _formatTime(start!);
                   final endText = end == null ? null : _formatTime(end!);
                   if (!DailyTodo.validTimeRange(startText, endText,
-                      acrossDays: draftDate != draftEndDate) ||
+                          acrossDays: draftDate != draftEndDate) ||
                       draftEndDate.compareTo(draftDate) < 0) {
                     setDialogState(() => timeError = '请确认起止日期及时间范围有效');
                     return;
                   }
                   final id = item?.id ??
                       DateTime.now().microsecondsSinceEpoch.toString();
-                  Navigator.pop(dialogContext, DailyTodo(
-                    id: id, date: draftDate, endDate: draftEndDate,
-                    title: draftTitle.trim(), note: draftNote.trim(),
-                    completed: item?.completed ?? false,
-                    colorValue: draftColor, startTime: startText, endTime: endText,
-                  ));
+                  Navigator.pop(
+                      dialogContext,
+                      DailyTodo(
+                        id: id,
+                        date: draftDate,
+                        endDate: draftEndDate,
+                        title: draftTitle.trim(),
+                        note: draftNote.trim(),
+                        completed: item?.completed ?? false,
+                        colorValue: draftColor,
+                        startTime: startText,
+                        endTime: endText,
+                      ));
                 },
                 child: const Text('保存'),
               ),
@@ -661,7 +730,11 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     if (result == null || !mounted) return;
     final updated = [..._items];
     final index = updated.indexWhere((e) => e.id == result.id);
-    if (index >= 0) { updated[index] = result; } else { updated.add(result); }
+    if (index >= 0) {
+      updated[index] = result;
+    } else {
+      updated.add(result);
+    }
     final saved = await _save(updated);
     if (saved && mounted && result.date != dayString(_selected)) {
       final target = DateTime.tryParse(result.date);
@@ -675,8 +748,12 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     if (parts.length != 2) return null;
     final hour = int.tryParse(parts[0]);
     final minute = int.tryParse(parts[1]);
-    if (hour == null || minute == null || hour < 0 || hour > 23 ||
-        minute < 0 || minute > 59) {
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
       return null;
     }
     return TimeOfDay(hour: hour, minute: minute);
@@ -689,15 +766,15 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     if (_saving) return;
     final index = _items.indexWhere((item) => item.id == itemId);
     if (index < 0 || _items[index].date == targetDate) return;
-    final pagedWhileDragging = _dragOriginMonth != null &&
-        _dragOriginMonth != _month;
+    final pagedWhileDragging =
+        _dragOriginMonth != null && _dragOriginMonth != _month;
     final updated = moveDailyTodoToDate(_items, itemId, targetDate);
     final saved = await _save(updated);
     if (saved && mounted) {
       final parsed = DateTime.tryParse(targetDate);
       if (parsed != null) {
-        final alreadyVisible = parsed.year == _month.year &&
-            parsed.month == _month.month;
+        final alreadyVisible =
+            parsed.year == _month.year && parsed.month == _month.month;
         _selectCalendarDate(parsed);
         if (pagedWhileDragging && alreadyVisible && widget.repo != null) {
           _reload();
@@ -719,14 +796,18 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
   }
 
   Future<void> _remove(DailyTodo item) async {
-    final sure = await showDialog<bool>(context: context,
+    final sure = await showDialog<bool>(
+      context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('删除个人事项？'),
         content: Text('将删除“${item.title}”，此操作不能撤销。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('取消')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('删除', style: TextStyle(color: Colors.red))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('取消')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('删除', style: TextStyle(color: Colors.red))),
         ],
       ),
     );
@@ -736,22 +817,26 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
   }
 
   Widget _dragFeedback(DailyTodo item) => Material(
-    elevation: 7,
-    borderRadius: BorderRadius.circular(12),
-    color: Color(item.colorValue),
-    child: Container(
-      constraints: const BoxConstraints(maxWidth: 175),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.touch_app_rounded, size: 15, color: Palette.deep),
-        const SizedBox(width: 5),
-        Flexible(child: Text(item.title, maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontWeight: FontWeight.w800,
-            fontSize: 12, color: Palette.deep))),
-      ]),
-    ),
-  );
+        elevation: 7,
+        borderRadius: BorderRadius.circular(12),
+        color: Color(item.colorValue),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 175),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.touch_app_rounded, size: 15, color: Palette.deep),
+            const SizedBox(width: 5),
+            Flexible(
+                child: Text(item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                        color: Palette.deep))),
+          ]),
+        ),
+      );
 
   // 与「工作 → 视图 → 日历」保持相同的月视图布局：
   // 每周是一整行、周之间用横线分隔，日期不绘制独立的圆角方框。
@@ -761,31 +846,35 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
   // the drag after the first month. Offstage retains the source and its gesture
   // recognizer; the visible overlay receives the destination drop.
   Widget _calendar() => LayoutBuilder(builder: (context, bounds) {
-    final origin = _dragOriginMonth ?? _month;
-    final showingAnotherMonth = _dragOriginMonth != null &&
-        (origin.year != _month.year || origin.month != _month.month);
-    return Stack(
-      key: _monthGridViewportKey,
-      fit: StackFit.expand,
-      children: [
-        Offstage(
-          offstage: showingAnotherMonth,
-          child: _calendarMonth(origin, bounds.maxHeight,
-              _dragOriginMonth == null ? _holidayView : _dragOriginHolidayView),
-        ),
-        if (showingAnotherMonth)
-          _calendarMonth(_month, bounds.maxHeight, _holidayView),
-      ],
-    );
-  });
+        final origin = _dragOriginMonth ?? _month;
+        final showingAnotherMonth = _dragOriginMonth != null &&
+            (origin.year != _month.year || origin.month != _month.month);
+        return Stack(
+          key: _monthGridViewportKey,
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: showingAnotherMonth,
+              child: _calendarMonth(
+                  origin,
+                  bounds.maxHeight,
+                  _dragOriginMonth == null
+                      ? _holidayView
+                      : _dragOriginHolidayView),
+            ),
+            if (showingAnotherMonth)
+              _calendarMonth(_month, bounds.maxHeight, _holidayView),
+          ],
+        );
+      });
 
   Widget _calendarMonth(DateTime visibleMonth, double availableHeight,
       HolidayCalendarView? holidayView) {
     final first = DateTime(visibleMonth.year, visibleMonth.month, 1);
     final weekStart = first.subtract(Duration(days: first.weekday - 1));
     final last = DateTime(visibleMonth.year, visibleMonth.month + 1, 0);
-    final rowCount = ((first.weekday - 1 + last.day + 7) ~/ 7)
-        .clamp(5, 6).toInt();
+    final rowCount =
+        ((first.weekday - 1 + last.day + 7) ~/ 7).clamp(5, 6).toInt();
     final weekHeight = availableHeight / rowCount;
 
     return Column(
@@ -819,13 +908,13 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     );
   }
 
-  Widget _calendarDateCell(DateTime date, double height,
-      DateTime visibleMonth, HolidayCalendarView? holidayView) {
+  Widget _calendarDateCell(DateTime date, double height, DateTime visibleMonth,
+      HolidayCalendarView? holidayView) {
     final day = dayString(date);
-    final outsideMonth = date.month != visibleMonth.month ||
-        date.year != visibleMonth.year;
-    final dayItems = _items.where((item) =>
-      item.overlaps(from: day, to: day)).toList();
+    final outsideMonth =
+        date.month != visibleMonth.month || date.year != visibleMonth.year;
+    final dayItems =
+        _items.where((item) => item.overlaps(from: day, to: day)).toList();
     final holiday = holidayView?.on(date);
     final selected = DateUtils.isSameDay(date, _selected);
     final today = DateUtils.isSameDay(date, chinaNow);
@@ -835,9 +924,15 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     // 再计算日期高度，确保 Column 的子元素永远不会超过可用高度。
     final cellVerticalPadding = height < 24 ? 0.0 : 3.0;
     final innerHeight = (height - cellVerticalPadding * 2)
-        .clamp(0.0, double.infinity).toDouble();
-    final preferredDateHeight = height < 28 ? height.clamp(0.0, 20.0).toDouble()
-        : height < 45 ? 21.0 : height < 85 ? 23.0 : 26.0;
+        .clamp(0.0, double.infinity)
+        .toDouble();
+    final preferredDateHeight = height < 28
+        ? height.clamp(0.0, 20.0).toDouble()
+        : height < 45
+            ? 21.0
+            : height < 85
+                ? 23.0
+                : 26.0;
     final dateHeight = preferredDateHeight.clamp(0.0, innerHeight).toDouble();
     final showLabels = height >= 43;
     const chipHeight = 15.0;
@@ -847,27 +942,35 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
     const labelTopGap = 3.0;
     // 节日名称在空间够用时仍然显示，空间紧张时优先显示事项。
     final plannedChips = (dayItems.length < 2 ? dayItems.length : 2);
-    final plannedHeight = plannedChips * chipStride +
-        (dayItems.length > 2 ? moreHeight : 0);
+    final plannedHeight =
+        plannedChips * chipStride + (dayItems.length > 2 ? moreHeight : 0);
     final showFestival = !outsideMonth &&
-        holiday?.festivalLabel.isNotEmpty == true && height >= 85 &&
-        (!showLabels || dayItems.isEmpty ||
-          innerHeight - 1 - dateHeight - labelTopGap - 13 >= plannedHeight);
+        holiday?.festivalLabel.isNotEmpty == true &&
+        height >= 85 &&
+        (!showLabels ||
+            dayItems.isEmpty ||
+            innerHeight - 1 - dateHeight - labelTopGap - 13 >= plannedHeight);
     // 留出额外 1px 安全余量，避免不同平台字体的小数像素溢出。
-    final labelSpace = innerHeight - 1 - dateHeight -
-        (showLabels ? labelTopGap : 0) - (showFestival ? 13 : 0);
+    final labelSpace = innerHeight -
+        1 -
+        dateHeight -
+        (showLabels ? labelTopGap : 0) -
+        (showFestival ? 13 : 0);
     var visible = showLabels ? (dayItems.length < 2 ? dayItems.length : 2) : 0;
     while (visible > 0 && visible * chipStride > labelSpace) {
       visible--;
     }
     final hidden = dayItems.length - visible;
-    final showMore = showLabels && hidden > 0 &&
+    final showMore = showLabels &&
+        hidden > 0 &&
         visible * chipStride + moreHeight <= labelSpace;
 
     return DragTarget<String>(
       key: Key('daily_todo_drop_$day'),
-      onWillAcceptWithDetails: (details) => visibleMonth == _month &&
-          !_saving && _items.any(
+      onWillAcceptWithDetails: (details) =>
+          visibleMonth == _month &&
+          !_saving &&
+          _items.any(
             (item) => item.id == details.data && item.date != day,
           ),
       onAcceptWithDetails: (details) {
@@ -884,11 +987,14 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
           child: Container(
             key: Key('daily_todo_cell_$day'),
             height: height,
-            padding: EdgeInsets.symmetric(horizontal: 2, vertical: cellVerticalPadding),
+            padding: EdgeInsets.symmetric(
+                horizontal: 2, vertical: cellVerticalPadding),
             decoration: BoxDecoration(
-              color: hovering ? Palette.rose
-                  : selected ? const Color(0xFFF0F7FA)
-                  : Colors.transparent,
+              color: hovering
+                  ? Palette.rose
+                  : selected
+                      ? const Color(0xFFF0F7FA)
+                      : Colors.transparent,
               borderRadius: BorderRadius.circular(22),
             ),
             // Very short calendar rows (e.g. a 310px home panel) cannot
@@ -896,136 +1002,164 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
             // Render a single, tightly constrained layer instead. Keep the
             // drag target and day-tap behavior unchanged.
             child: !showLabels
-              ? Stack(
-                  fit: StackFit.expand,
-                  clipBehavior: Clip.hardEdge,
-                  children: [
-                    Center(child: SizedBox(
-                      width: dateHeight,
-                      height: dateHeight,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: selected ? Palette.primary
-                              : today ? Palette.sage : Colors.transparent,
-                          borderRadius: BorderRadius.circular(13),
-                        ),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text('${date.day}', style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w800,
-                            color: selected ? Colors.white
-                                : outsideMonth ? Palette.muted : Palette.deep,
-                          )),
-                        ),
-                      ),
-                    )),
-                    if (!outsideMonth && dateHeight >= 14 &&
-                        holiday?.dayTypeLabel.isNotEmpty == true)
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        child: HolidayDayBadge(day: holiday),
-                      ),
-                  ],
-                )
-              : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: dateHeight,
-                  child: Stack(children: [
-                    Center(child: Container(
-                      width: dateHeight,
-                      height: dateHeight,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: selected ? Palette.primary
-                            : today ? Palette.sage : Colors.transparent,
-                        borderRadius: BorderRadius.circular(13),
-                      ),
-                      child: Text('${date.day}', style: TextStyle(
-                        fontSize: dateHeight < 16
-                            ? (dateHeight * 0.72).clamp(3.0, 12.0).toDouble()
-                            : 12,
-                        fontWeight: FontWeight.w800,
-                        color: selected ? Colors.white
-                            : outsideMonth ? Palette.muted : Palette.deep,
-                      )),
-                    )),
-                    if (!outsideMonth &&
-                        holiday?.dayTypeLabel.isNotEmpty == true)
-                      Positioned(
-                        right: 0,
-                        top: 0,
-                        child: HolidayDayBadge(day: holiday),
-                      ),
-                  ]),
-                ),
-                if (showFestival)
-                  SizedBox(
-                    height: 13,
-                    child: HolidayFestivalLabel(day: holiday),
-                  ),
-                if (showLabels) const SizedBox(height: labelTopGap),
-                for (final item in dayItems.take(visible))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: chipGap),
-                    child: LongPressDraggable<String>(
-                      key: Key('daily_todo_drag_calendar_${item.id}'),
-                      data: item.id,
-                      maxSimultaneousDrags: _saving || _draggingTodoId != null ? 0 : 1,
-                      onDragStarted: () => _startTodoDrag(item.id),
-                      onDragEnd: (_) => _endTodoDrag(item.id),
-                      onDragCompleted: () => _endTodoDrag(item.id),
-                      onDraggableCanceled: (_, __) => _endTodoDrag(item.id),
-                      feedback: _dragFeedback(item),
-                      childWhenDragging: const SizedBox(height: chipHeight),
-                      child: Container(
-                        height: chipHeight,
-                        padding: const EdgeInsets.symmetric(horizontal: 3),
-                        alignment: Alignment.centerLeft,
-                        decoration: BoxDecoration(
-                          color: item.completed
-                              ? const Color(0xFFE7E7EC)
-                              : Color(item.colorValue),
-                          borderRadius: BorderRadius.circular(3),
-                        ),
-                        child: Text(item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w700,
-                            color: item.completed ? Palette.muted : Palette.deep,
-                            decoration: item.completed
-                                ? TextDecoration.lineThrough : null,
+                ? Stack(
+                    fit: StackFit.expand,
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      Center(
+                          child: SizedBox(
+                        width: dateHeight,
+                        height: dateHeight,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? Palette.primary
+                                : today
+                                    ? Palette.sage
+                                    : Colors.transparent,
+                            borderRadius: BorderRadius.circular(13),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('${date.day}',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected
+                                      ? Colors.white
+                                      : outsideMonth
+                                          ? Palette.muted
+                                          : Palette.deep,
+                                )),
                           ),
                         ),
-                      ),
-                    ),
-                  ),
-                if (showMore)
-                  SizedBox(
-                    key: Key('daily_todo_more_$day'),
-                    height: moreHeight,
-                    child: Center(
-                      child: Text('+$hidden',
-                        maxLines: 1,
-                        overflow: TextOverflow.clip,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Palette.primary,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 11,
-                          height: 1.0,
+                      )),
+                      if (!outsideMonth &&
+                          dateHeight >= 14 &&
+                          holiday?.dayTypeLabel.isNotEmpty == true)
+                        Positioned(
+                          right: 0,
+                          top: 0,
+                          child: HolidayDayBadge(day: holiday),
                         ),
+                    ],
+                  )
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(
+                        height: dateHeight,
+                        child: Stack(children: [
+                          Center(
+                              child: Container(
+                            width: dateHeight,
+                            height: dateHeight,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? Palette.primary
+                                  : today
+                                      ? Palette.sage
+                                      : Colors.transparent,
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Text('${date.day}',
+                                style: TextStyle(
+                                  fontSize: dateHeight < 16
+                                      ? (dateHeight * 0.72)
+                                          .clamp(3.0, 12.0)
+                                          .toDouble()
+                                      : 12,
+                                  fontWeight: FontWeight.w800,
+                                  color: selected
+                                      ? Colors.white
+                                      : outsideMonth
+                                          ? Palette.muted
+                                          : Palette.deep,
+                                )),
+                          )),
+                          if (!outsideMonth &&
+                              holiday?.dayTypeLabel.isNotEmpty == true)
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              child: HolidayDayBadge(day: holiday),
+                            ),
+                        ]),
                       ),
-                    ),
+                      if (showFestival)
+                        SizedBox(
+                          height: 13,
+                          child: HolidayFestivalLabel(day: holiday),
+                        ),
+                      if (showLabels) const SizedBox(height: labelTopGap),
+                      for (final item in dayItems.take(visible))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: chipGap),
+                          child: LongPressDraggable<String>(
+                            key: Key('daily_todo_drag_calendar_${item.id}'),
+                            data: item.id,
+                            maxSimultaneousDrags:
+                                _saving || _draggingTodoId != null ? 0 : 1,
+                            onDragStarted: () => _startTodoDrag(item.id),
+                            onDragEnd: (_) => _endTodoDrag(item.id),
+                            onDragCompleted: () => _endTodoDrag(item.id),
+                            onDraggableCanceled: (_, __) =>
+                                _endTodoDrag(item.id),
+                            feedback: _dragFeedback(item),
+                            childWhenDragging:
+                                const SizedBox(height: chipHeight),
+                            child: Container(
+                              height: chipHeight,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 3),
+                              alignment: Alignment.centerLeft,
+                              decoration: BoxDecoration(
+                                color: item.completed
+                                    ? const Color(0xFFE7E7EC)
+                                    : Color(item.colorValue),
+                                borderRadius: BorderRadius.circular(3),
+                              ),
+                              child: Text(
+                                item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  color: item.completed
+                                      ? Palette.muted
+                                      : Palette.deep,
+                                  decoration: item.completed
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (showMore)
+                        SizedBox(
+                          key: Key('daily_todo_more_$day'),
+                          height: moreHeight,
+                          child: Center(
+                            child: Text(
+                              '+$hidden',
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: Palette.primary,
+                                fontWeight: FontWeight.w900,
+                                fontSize: 11,
+                                height: 1.0,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-              ],
-            ),
           ),
         );
       },
@@ -1051,13 +1185,21 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
       // day title. The grid and day list divide the rest of the height.
       const gapHeight = 5.0;
       const separatorHeight = 1.0;
-      final flexible = (height - 2 - headerHeight - monthHeight -
-          weekdaysHeight - gapHeight - separatorHeight - dayTitleHeight)
-          .clamp(0.0, double.infinity).toDouble();
+      final flexible = (height -
+              2 -
+              headerHeight -
+              monthHeight -
+              weekdaysHeight -
+              gapHeight -
+              separatorHeight -
+              dayTitleHeight)
+          .clamp(0.0, double.infinity)
+          .toDouble();
       // 列表显示两条完整卡片，其余内容在列表内滚动；节省下来的
       // 高度交给月历，确保最多两条事项标签及 +N 能直接拖放/查看。
       final dayListHeight = (flexible * (compact ? 0.35 : 0.27))
-          .clamp(0.0, compact ? 56.0 : 140.0).toDouble();
+          .clamp(0.0, compact ? 56.0 : 140.0)
+          .toDouble();
 
       final panel = Container(
         key: const Key('daily_todo_panel'),
@@ -1080,54 +1222,62 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(children: [
                   const Icon(Icons.auto_awesome_rounded,
-                    color: Color(0xFFC66A97), size: 18),
+                      color: Color(0xFFC66A97), size: 18),
                   const SizedBox(width: 8),
-                  const Expanded(child: Text('每日事项', style: TextStyle(
-                    color: Palette.deep, fontSize: 15,
-                    fontWeight: FontWeight.w800))),
+                  const Expanded(
+                      child: Text('每日事项',
+                          style: TextStyle(
+                              color: Palette.deep,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800))),
                   IconButton(
                     key: const Key('daily_todo_add_header'),
                     tooltip: '新增每日事项',
                     onPressed: _loading || _loadError != null || _saving
-                      ? null : () => _edit(),
+                        ? null
+                        : () => _edit(),
                     icon: const Icon(Icons.add_circle_rounded,
-                      color: Color(0xFFC56B98), size: 23),
+                        color: Color(0xFFC56B98), size: 23),
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(
-                      width: 34, height: 34),
+                    constraints:
+                        const BoxConstraints.tightFor(width: 34, height: 34),
                     style: IconButton.styleFrom(
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                   ),
                 ]),
               ),
             ),
           ),
           if (_loading)
-            const Expanded(child: Center(child:
-              CircularProgressIndicator(strokeWidth: 2)))
+            const Expanded(
+                child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
           else if (_loadError != null)
-            Expanded(child: Center(child: TextButton(
-              onPressed: _reload,
-              child: const Text('每日事项读取失败，点击重试'))))
+            Expanded(
+                child: Center(
+                    child: TextButton(
+                        onPressed: _reload,
+                        child: const Text('每日事项读取失败，点击重试'))))
           else ...[
             SizedBox(
               height: monthHeight,
-              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   _monthDragArrow(-1),
                   TextButton(
                     key: const Key('daily_todo_choose_date'),
                     onPressed: _chooseDate,
                     style: TextButton.styleFrom(
-                      minimumSize: Size.zero,
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                        minimumSize: Size.zero,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text('${_month.year}年${_month.month}月',
-                        style: const TextStyle(fontSize: 14,
-                          color: Palette.deep, fontWeight: FontWeight.w800)),
-                      const Icon(Icons.arrow_drop_down,
-                        color: Palette.primary),
+                          style: const TextStyle(
+                              fontSize: 14,
+                              color: Palette.deep,
+                              fontWeight: FontWeight.w800)),
+                      const Icon(Icons.arrow_drop_down, color: Palette.primary),
                     ]),
                   ),
                   _monthDragArrow(1),
@@ -1140,15 +1290,19 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 child: Row(children: [
                   for (final day in ['周一', '周二', '周三', '周四', '周五', '周六', '周日'])
-                    Expanded(child: Center(child: Text(day,
-                      style: TextStyle(
-                        color: Palette.deep,
-                        fontWeight: FontWeight.w700, fontSize: 10)))),
+                    Expanded(
+                        child: Center(
+                            child: Text(day,
+                                style: TextStyle(
+                                    color: Palette.deep,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 10)))),
                 ]),
               ),
             ),
             const SizedBox(height: gapHeight),
-            Expanded(child: Padding(
+            Expanded(
+                child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8),
               child: GestureDetector(
                 key: const Key('daily_todo_month_swipe'),
@@ -1164,56 +1318,68 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
                 child: _calendar(),
               ),
             )),
-            const Divider(height: separatorHeight,
-              color: Color(0xFFF0DFE8)),
+            const Divider(height: separatorHeight, color: Color(0xFFF0DFE8)),
             SizedBox(
               height: dayTitleHeight,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 11),
                 child: Row(children: [
-                  Expanded(child: Column(
+                  Expanded(
+                      child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Flexible(child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text('${_selected.month}月${_selected.day}日 · ${entries.length} 项',
-                          maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: Palette.deep,
-                            fontSize: 12, fontWeight: FontWeight.w800)))),
+                      Flexible(
+                          child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                  '${_selected.month}月${_selected.day}日 · ${entries.length} 项',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      color: Palette.deep,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800)))),
                       if (_holidayView?.on(_selected) != null)
-                        Flexible(child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: SelectedHolidayInfo(day: _holidayView!.on(_selected))))
+                        Flexible(
+                            child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: SelectedHolidayInfo(
+                                    day: _holidayView!.on(_selected))))
                       else if (_holidayView?.notice.isNotEmpty == true)
-                        Flexible(child: InkWell(
+                        Flexible(
+                            child: InkWell(
                           key: const Key('holiday_home_retry'),
                           onTap: () => _fetchHolidays(forceRefresh: true),
                           child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text('${_holidayView!.notice} · 点击重试',
-                              maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 9,
-                                color: Palette.muted))),
+                              alignment: Alignment.centerLeft,
+                              child: Text('${_holidayView!.notice} · 点击重试',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                      fontSize: 9, color: Palette.muted))),
                         )),
                       if (_holidayView?.on(_selected) == null &&
-                          _holidayView?.notice.isNotEmpty != true && entries.isNotEmpty)
-                        const Flexible(child: Text('长按拖到左右边缘可连续翻月 · 松开放到目标日',
-                          maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 9, color: Palette.muted))),
+                          _holidayView?.notice.isNotEmpty != true &&
+                          entries.isNotEmpty)
+                        const Flexible(
+                            child: Text('长按拖到左右边缘可连续翻月 · 松开放到目标日',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                    fontSize: 9, color: Palette.muted))),
                     ],
                   )),
                   TextButton(
                     key: const Key('daily_todo_add_day'),
                     onPressed: _saving ? null : () => _edit(),
                     style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 3)),
-                    child: const Text('＋ 添加事项',
-                      style: TextStyle(fontSize: 12)),
+                        visualDensity: VisualDensity.compact,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 3)),
+                    child: const Text('＋ 添加事项', style: TextStyle(fontSize: 12)),
                   ),
                 ]),
               ),
@@ -1221,109 +1387,128 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
             SizedBox(
               height: dayListHeight,
               child: entries.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    child: Row(children: [
-                      Icon(Icons.favorite_border_rounded,
-                        color: Color(0xFFDE9BB6), size: 19),
-                      SizedBox(width: 8),
-                      Expanded(child: Text('今天还没有小计划，点「添加事项」开始吧 ✨',
-                        maxLines: 2,
-                        style: TextStyle(color: Palette.muted, fontSize: 11))),
-                    ]),
-                  )
-                : ReorderableListView.builder(
-                    key: const Key('daily_todo_day_list'),
-                    buildDefaultDragHandles: false,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    itemCount: entries.length,
-                    onReorderItem: _reorderDay,
-                    itemBuilder: (ctx, i) {
-                      final item = entries[i];
-                      return Padding(
-                        key: ValueKey('daily_todo_row_${item.id}'),
-                        padding: const EdgeInsets.only(bottom: 5),
-                        child: Container(
-                          height: 57,
-                          decoration: BoxDecoration(
-                            color: Color(item.colorValue).withValues(alpha: 0.52),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Color(item.colorValue)),
-                          ),
-                          child: Row(children: [
-                            Checkbox(
-                              key: Key('daily_todo_check_${item.id}'),
-                              value: item.completed,
-                              activeColor: const Color(0xFFD4779D),
-                              onChanged: _saving ? null : (value) =>
-                                _save(_items.map((e) => e.id == item.id
-                                  ? e.copyWith(completed: value ?? false)
-                                  : e).toList()),
-                              visualDensity: VisualDensity.compact,
+                  ? const Padding(
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                      child: Row(children: [
+                        Icon(Icons.favorite_border_rounded,
+                            color: Color(0xFFDE9BB6), size: 19),
+                        SizedBox(width: 8),
+                        Expanded(
+                            child: Text('今天还没有小计划，点「添加事项」开始吧 ✨',
+                                maxLines: 2,
+                                style: TextStyle(
+                                    color: Palette.muted, fontSize: 11))),
+                      ]),
+                    )
+                  : ReorderableListView.builder(
+                      key: const Key('daily_todo_day_list'),
+                      buildDefaultDragHandles: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      itemCount: entries.length,
+                      onReorderItem: _reorderDay,
+                      itemBuilder: (ctx, i) {
+                        final item = entries[i];
+                        return Padding(
+                          key: ValueKey('daily_todo_row_${item.id}'),
+                          padding: const EdgeInsets.only(bottom: 5),
+                          child: Container(
+                            height: 57,
+                            decoration: BoxDecoration(
+                              color: Color(item.colorValue)
+                                  .withValues(alpha: 0.52),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Color(item.colorValue)),
                             ),
-                            Expanded(child: LongPressDraggable<String>(
-                              key: Key('daily_todo_drag_day_${item.id}'),
-                              data: item.id,
-                              maxSimultaneousDrags: _saving || _draggingTodoId != null ? 0 : 1,
-                              onDragStarted: () => _startTodoDrag(item.id),
-                              onDragEnd: (_) => _endTodoDrag(item.id),
-                              onDragCompleted: () => _endTodoDrag(item.id),
-                              onDraggableCanceled: (_, __) => _endTodoDrag(item.id),
-                              feedback: _dragFeedback(item),
-                              childWhenDragging: const Opacity(
-                                opacity: 0.35, child: Text('拖动中…')),
-                              child: InkWell(
-                                key: Key('daily_todo_edit_${item.id}'),
-                                onTap: _saving ? null : () => _edit(item),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Text(item.title, maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(fontSize: 12,
-                                        color: Palette.deep,
-                                        decoration: item.completed
-                                          ? TextDecoration.lineThrough : null,
-                                        fontWeight: FontWeight.w800)),
-                                    Text([
-                                      if (item.date != item.endDate)
-                                        '${item.date} 至 ${item.endDate}',
-                                      item.timeLabel,
-                                      if (item.note.isNotEmpty) item.note,
-                                    ].join(' · '),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 10, color: Palette.muted)),
-                                  ],
+                            child: Row(children: [
+                              Checkbox(
+                                key: Key('daily_todo_check_${item.id}'),
+                                value: item.completed,
+                                activeColor: const Color(0xFFD4779D),
+                                onChanged: _saving
+                                    ? null
+                                    : (value) => _save(_items
+                                        .map((e) => e.id == item.id
+                                            ? e.copyWith(
+                                                completed: value ?? false)
+                                            : e)
+                                        .toList()),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              Expanded(
+                                  child: LongPressDraggable<String>(
+                                key: Key('daily_todo_drag_day_${item.id}'),
+                                data: item.id,
+                                maxSimultaneousDrags:
+                                    _saving || _draggingTodoId != null ? 0 : 1,
+                                onDragStarted: () => _startTodoDrag(item.id),
+                                onDragEnd: (_) => _endTodoDrag(item.id),
+                                onDragCompleted: () => _endTodoDrag(item.id),
+                                onDraggableCanceled: (_, __) =>
+                                    _endTodoDrag(item.id),
+                                feedback: _dragFeedback(item),
+                                childWhenDragging: const Opacity(
+                                    opacity: 0.35, child: Text('拖动中…')),
+                                child: InkWell(
+                                  key: Key('daily_todo_edit_${item.id}'),
+                                  onTap: _saving ? null : () => _edit(item),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(item.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              fontSize: 12,
+                                              color: Palette.deep,
+                                              decoration: item.completed
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
+                                              fontWeight: FontWeight.w800)),
+                                      Text(
+                                          [
+                                            if (item.date != item.endDate)
+                                              '${item.date} 至 ${item.endDate}',
+                                            item.timeLabel,
+                                            if (item.note.isNotEmpty) item.note,
+                                          ].join(' · '),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                              fontSize: 10,
+                                              color: Palette.muted)),
+                                    ],
+                                  ),
+                                ),
+                              )),
+                              IconButton(
+                                tooltip: '删除${item.title}',
+                                icon: const Icon(Icons.close_rounded, size: 16),
+                                color: Palette.muted,
+                                constraints: const BoxConstraints.tightFor(
+                                    width: 30, height: 38),
+                                padding: EdgeInsets.zero,
+                                onPressed: _saving ? null : () => _remove(item),
+                              ),
+                              ReorderableDragStartListener(
+                                index: i,
+                                enabled: !_saving,
+                                child: const Tooltip(
+                                  message: '拖动排序',
+                                  child: SizedBox(
+                                      width: 29,
+                                      height: 50,
+                                      child: Icon(Icons.drag_indicator_rounded,
+                                          color: Palette.muted, size: 19)),
                                 ),
                               ),
-                            )),
-                            IconButton(
-                              tooltip: '删除${item.title}',
-                              icon: const Icon(Icons.close_rounded, size: 16),
-                              color: Palette.muted,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 30, height: 38),
-                              padding: EdgeInsets.zero,
-                              onPressed: _saving ? null : () => _remove(item),
-                            ),
-                            ReorderableDragStartListener(
-                              index: i,
-                              enabled: !_saving,
-                              child: const Tooltip(
-                                message: '拖动排序',
-                                child: SizedBox(width: 29, height: 50,
-                                  child: Icon(Icons.drag_indicator_rounded,
-                                    color: Palette.muted, size: 19)),
-                              ),
-                            ),
-                          ]),
-                        ),
-                      );
-                    },
-                  ),
+                            ]),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ],
         ]),
@@ -1333,7 +1518,8 @@ class _DailyTodosCalendarState extends State<DailyTodosCalendar> {
         onPointerDown: (event) {
           _pressedPointers[event.pointer] = event.position;
         },
-        onPointerMove: (event) => _trackPointerMove(event.pointer, event.position),
+        onPointerMove: (event) =>
+            _trackPointerMove(event.pointer, event.position),
         onPointerUp: (event) => _releaseTodoPointer(event.pointer),
         onPointerCancel: (event) => _releaseTodoPointer(event.pointer),
         child: panel,

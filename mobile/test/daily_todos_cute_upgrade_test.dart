@@ -14,8 +14,13 @@ void main() {
   test('旧版个人事项读取后自动获得默认颜色，完成状态和账号隔离不变', () async {
     SharedPreferences.setMockInitialValues({
       'pandora_daily_todos_v1_44': jsonEncode([
-        {'id': 'legacy', 'date': '2026-11-13', 'title': '旧待办',
-          'note': '不要丢失', 'completed': true},
+        {
+          'id': 'legacy',
+          'date': '2026-11-13',
+          'title': '旧待办',
+          'note': '不要丢失',
+          'completed': true
+        },
       ]),
     });
     final oldItem = (await const DailyTodoStorage(44).read()).single;
@@ -37,9 +42,12 @@ void main() {
     expect(DailyTodo.validTimeRange('23:00', '24:00'), isFalse);
     expect(DailyTodo.validTimeRange('09:00', '10:30'), isTrue);
     const item = DailyTodo(
-      id: 'timed', date: '2026-11-13', title: '读书',
+      id: 'timed',
+      date: '2026-11-13',
+      title: '读书',
       colorValue: DailyTodoColors.mint,
-      startTime: '09:00', endTime: '10:30',
+      startTime: '09:00',
+      endTime: '10:30',
     );
     await const DailyTodoStorage(44).write([item]);
     final restored = (await const DailyTodoStorage(44).read()).single;
@@ -79,18 +87,21 @@ void main() {
     await const DailyTodoStorage(88).write([
       DailyTodo(id: 'drag-me', date: todayString, title: '今天的小计划'),
     ]);
-    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+    await tester.pumpWidget(const MaterialApp(
+        home: Scaffold(
       body: SizedBox(height: 675, child: DailyTodosCalendar(userId: 88)),
     )));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('daily_todo_drag_day_drag-me')), findsOneWidget);
+    expect(
+        find.byKey(const Key('daily_todo_drag_day_drag-me')), findsOneWidget);
     expect(find.byKey(Key('daily_todo_drop_$targetString')), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('daily_todo_edit_drag-me')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('daily_todo_start_time')), findsOneWidget);
     expect(find.byKey(const Key('daily_todo_end_time')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('daily_todo_color_${DailyTodoColors.sky}')));
+    await tester
+        .tap(find.byKey(const Key('daily_todo_color_${DailyTodoColors.sky}')));
     await tester.tap(find.byKey(const Key('daily_todo_save_button')));
     await tester.pumpAndSettle();
     expect((await const DailyTodoStorage(88).read()).single.colorValue,
@@ -99,11 +110,11 @@ void main() {
     final drop = tester.widget<DragTarget<String>>(
         find.byKey(Key('daily_todo_drop_$targetString')));
     drop.onAcceptWithDetails!(DragTargetDetails<String>(
-      data: 'drag-me', offset: Offset.zero,
+      data: 'drag-me',
+      offset: Offset.zero,
     ));
     await tester.pumpAndSettle();
-    expect((await const DailyTodoStorage(88).read()).single.date,
-      targetString);
+    expect((await const DailyTodoStorage(88).read()).single.date, targetString);
     expect(tester.takeException(), isNull);
   });
 }

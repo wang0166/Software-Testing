@@ -1,38 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/theme.dart';
 
-/// 全应用共用的软萌信息组件，业务信息保持清晰可读。
-class BusinessHeading extends StatelessWidget {
-  final String title;
-  final String? subtitle;
-  final Widget? action;
-  const BusinessHeading({super.key, required this.title, this.subtitle, this.action});
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.center,
-    children: [
-      Container(
-        height: 38, width: 38,
-        margin: const EdgeInsets.only(right: 10),
-        decoration: BoxDecoration(color: Palette.rose,
-          borderRadius: BorderRadius.circular(15)),
-        child: const Icon(Icons.auto_awesome_rounded,
-          color: Palette.primary, size: 21),
-      ),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: const TextStyle(color: Palette.deep,
-            fontSize: 23, fontWeight: FontWeight.w900, letterSpacing: -.3)),
-          if (subtitle != null) Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(subtitle!, style: const TextStyle(
-              color: Palette.muted, fontSize: 12))),
-        ])),
-      if (action != null) action!,
-    ],
-  );
-}
-
 class BusinessPanel extends StatelessWidget {
   final String title;
   final String? kicker;

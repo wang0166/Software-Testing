@@ -51,8 +51,13 @@ class HolidayDayInfo {
 
   bool get isDayOff => dayType == 'holiday';
   bool get isMakeupWorkday => dayType == 'makeup_workday';
-  String get dayTypeLabel => isDayOff ? '休' : isMakeupWorkday ? '班' : '';
-  String get festivalLabel => festivals.isNotEmpty ? festivals.first : holidayName;
+  String get dayTypeLabel => isDayOff
+      ? '休'
+      : isMakeupWorkday
+          ? '班'
+          : '';
+  String get festivalLabel =>
+      festivals.isNotEmpty ? festivals.first : holidayName;
 
   String get description {
     final labels = <String>[
@@ -77,6 +82,7 @@ class HolidayYearData {
   final int year;
   final String region;
   final String timezone;
+
   /// published, partial, not_published, or unavailable.
   final String dataStatus;
   final String lastSyncedAt;
@@ -138,8 +144,7 @@ class HolidayYearData {
       };
 }
 
-String _dateKey(DateTime date) =>
-    '${date.year.toString().padLeft(4, '0')}-'
+String _dateKey(DateTime date) => '${date.year.toString().padLeft(4, '0')}-'
     '${date.month.toString().padLeft(2, '0')}-'
     '${date.day.toString().padLeft(2, '0')}';
 

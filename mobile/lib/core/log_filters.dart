@@ -16,15 +16,21 @@ List<WorkLog> filterWorkLogs({
     if (mode == '我的日志' && log.authorId != viewerId) return false;
     if (mode == '我的下属') {
       if (!subordinateIds.contains(log.authorId)) return false;
-      if (selectedSubordinateId != null && log.authorId != selectedSubordinateId) {
+      if (selectedSubordinateId != null &&
+          log.authorId != selectedSubordinateId) {
         return false;
       }
     }
     if (mode == '部门日志' && selectedDepartment != null) {
-      final name = log.departmentName.isNotEmpty ? log.departmentName
-          : log.departmentId == null ? '未标注部门' : '部门 ${log.departmentId}';
+      final name = log.departmentName.isNotEmpty
+          ? log.departmentName
+          : log.departmentId == null
+              ? '未标注部门'
+              : '部门 ${log.departmentId}';
       if (name != selectedDepartment) return false;
     }
-    return query.isEmpty || log.authorName.contains(query) || log.content.contains(query);
+    return query.isEmpty ||
+        log.authorName.contains(query) ||
+        log.content.contains(query);
   }).toList();
 }

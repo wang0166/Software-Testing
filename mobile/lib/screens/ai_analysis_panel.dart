@@ -78,18 +78,25 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
 
     final baseUrl = _apiBaseUrl.replaceFirst(RegExp(r'/+$'), '');
     final uri = Uri.parse('$baseUrl/ai/map/analysis');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 12);
 
     try {
-      final request = await client.postUrl(uri).timeout(const Duration(seconds: 15));
+      final request =
+          await client.postUrl(uri).timeout(const Duration(seconds: 15));
       request.headers.contentType = ContentType.json;
-      final authValue = token.trim().replaceFirst(RegExp(r'^Bearer\s+', caseSensitive: false), '');
+      final authValue = token
+          .trim()
+          .replaceFirst(RegExp(r'^Bearer\s+', caseSensitive: false), '');
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $authValue');
       request.write(jsonEncode({'refresh': refresh}));
 
       // AI 分析可能涉及模型调用，超时阈值应高于普通业务 API。
-      final response = await request.close().timeout(const Duration(seconds: 90));
-      final responseText = await response.transform(utf8.decoder).join()
+      final response =
+          await request.close().timeout(const Duration(seconds: 90));
+      final responseText = await response
+          .transform(utf8.decoder)
+          .join()
           .timeout(const Duration(seconds: 90));
 
       dynamic decoded;
@@ -104,7 +111,8 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
       }
       final envelope = Map<String, dynamic>.from(decoded);
       final message = envelope['message']?.toString() ??
-          envelope['msg']?.toString() ?? '服务暂时不可用';
+          envelope['msg']?.toString() ??
+          '服务暂时不可用';
 
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw Exception('AI 接口鉴权失败（HTTP ${response.statusCode}）。请重新登录，'
@@ -115,7 +123,8 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
       }
 
       // 后端 ApiResponse.success(data)：优先读取 data，同时容忍直接返回 DTO。
-      final rawData = envelope.containsKey('data') ? envelope['data'] : envelope;
+      final rawData =
+          envelope.containsKey('data') ? envelope['data'] : envelope;
       if (rawData is! Map) {
         throw Exception('AI 接口未返回分析结果：$message');
       }
@@ -232,15 +241,17 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
               const Icon(Icons.auto_awesome_outlined, color: Color(0xFF087A80)),
               const SizedBox(width: 8),
               const Expanded(
-                child: Text('AI 数据分析', style: TextStyle(
-                  color: Color(0xFF123247),
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                )),
+                child: Text('AI 数据分析',
+                    style: TextStyle(
+                      color: Color(0xFF123247),
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    )),
               ),
               if (!_demoMode)
                 TextButton.icon(
-                  onPressed: _loading ? null : () => _loadAnalysis(refresh: true),
+                  onPressed:
+                      _loading ? null : () => _loadAnalysis(refresh: true),
                   icon: const Icon(Icons.refresh, size: 17),
                   label: const Text('重新分析'),
                 ),
@@ -262,7 +273,8 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
               _notice(_error!, isError: true),
               const SizedBox(height: 8),
               TextButton.icon(
-                onPressed: _loading ? null : () => _loadAnalysis(refresh: false),
+                onPressed:
+                    _loading ? null : () => _loadAnalysis(refresh: false),
                 icon: const Icon(Icons.replay),
                 label: const Text('重试'),
               ),
@@ -284,11 +296,12 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
         color: isError ? const Color(0xFFFFF2F0) : const Color(0xFFF2F6F7),
         borderRadius: BorderRadius.circular(22),
       ),
-      child: Text(message, style: TextStyle(
-        fontSize: 13,
-        height: 1.5,
-        color: isError ? const Color(0xFF9B3227) : const Color(0xFF435D67),
-      )),
+      child: Text(message,
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.5,
+            color: isError ? const Color(0xFF9B3227) : const Color(0xFF435D67),
+          )),
     );
   }
 
@@ -305,7 +318,8 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
         _heading('分析摘要', Icons.summarize_outlined),
         const SizedBox(height: 7),
         Text(data['summary']?.toString() ?? '',
-            style: const TextStyle(fontSize: 14, height: 1.55, color: Color(0xFF123247))),
+            style: const TextStyle(
+                fontSize: 14, height: 1.55, color: Color(0xFF123247))),
         _bullets('亮点与规律', Icons.trending_up, highlights),
         _bullets('风险与提醒', Icons.warning_amber_outlined, risks,
             empty: '本次分析未指出明确风险。'),
@@ -314,8 +328,11 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
             (generatedAt != null && generatedAt.isNotEmpty)) ...[
           const Divider(height: 28),
           Text(
-            [if (model != null && model.isNotEmpty) '模型：$model',
-             if (generatedAt != null && generatedAt.isNotEmpty) '生成时间：$generatedAt'].join('  ·  '),
+            [
+              if (model != null && model.isNotEmpty) '模型：$model',
+              if (generatedAt != null && generatedAt.isNotEmpty)
+                '生成时间：$generatedAt'
+            ].join('  ·  '),
             style: const TextStyle(color: Color(0xFF6C7E86), fontSize: 11),
           ),
         ],
@@ -330,12 +347,17 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
     return Row(children: [
       Icon(icon, size: 19, color: Palette.primary),
       const SizedBox(width: 6),
-      Expanded(child: Text(title, style: const TextStyle(
-          color: Color(0xFF123247), fontWeight: FontWeight.w800, fontSize: 15))),
+      Expanded(
+          child: Text(title,
+              style: const TextStyle(
+                  color: Color(0xFF123247),
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15))),
     ]);
   }
 
-  Widget _bullets(String title, IconData icon, List<String> items, {String? empty}) {
+  Widget _bullets(String title, IconData icon, List<String> items,
+      {String? empty}) {
     if (items.isEmpty && empty == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 18),
@@ -345,7 +367,8 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
           _heading(title, icon),
           const SizedBox(height: 7),
           if (items.isEmpty)
-            Text(empty!, style: const TextStyle(fontSize: 13, color: Color(0xFF667780)))
+            Text(empty!,
+                style: const TextStyle(fontSize: 13, color: Color(0xFF667780)))
           else
             for (final item in items)
               Padding(
@@ -353,9 +376,15 @@ class _PandoraAiAnalysisPanelState extends State<PandoraAiAnalysisPanel> {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('•  ', style: TextStyle(color: Color(0xFF087A80), fontSize: 15)),
-                    Expanded(child: Text(item, style: const TextStyle(
-                        color: Color(0xFF123247), fontSize: 13, height: 1.45))),
+                    const Text('•  ',
+                        style:
+                            TextStyle(color: Color(0xFF087A80), fontSize: 15)),
+                    Expanded(
+                        child: Text(item,
+                            style: const TextStyle(
+                                color: Color(0xFF123247),
+                                fontSize: 13,
+                                height: 1.45))),
                   ],
                 ),
               ),

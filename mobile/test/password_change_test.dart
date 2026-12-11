@@ -31,7 +31,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('密码强度规则检查长度、字符类型和常见弱密码片段', () {
     for (final value in ['', 'abc', 'longlowercaseonly', 'Cloud!OrbitRiver',
-      'Cloud7OrbitRiver', 'Password123456!', '${_strong}\n',
+      'Cloud7OrbitRiver', 'Password123456!', '$_strong\n',
       List.filled(129, 'A').join()]) {
       expect(PasswordPolicy(value).isStrong, isFalse);
       expect(PasswordPolicy(value).error, isNotNull);

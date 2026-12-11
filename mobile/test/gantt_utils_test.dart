@@ -48,15 +48,20 @@ void main() {
   test('个人任务、不合法日期及范围外任务不出现在甘特图', () {
     final tasks = [
       TaskItem(
-        id: 9, name: '我的自建任务', details: '', status: 'NOT_STARTED',
-        source: 'PERSONAL', startDate: '2026-10-01', deadline: '2026-10-10',
+        id: 9,
+        name: '我的自建任务',
+        details: '',
+        status: 'NOT_STARTED',
+        source: 'PERSONAL',
+        startDate: '2026-10-01',
+        deadline: '2026-10-10',
       ),
       received('日期倒置', '2026-10-12', '2026-10-10', id: 2),
       received('范围外', '2026-09-01', '2026-09-30', id: 3),
       received('日期无效', '2026-10-99', '2026-10-99', id: 4),
     ];
     final spans = buildGanttSpans(
-      tasks, DateTime.utc(2026, 10, 1), DateTime.utc(2026, 10, 31));
+        tasks, DateTime.utc(2026, 10, 1), DateTime.utc(2026, 10, 31));
     expect(spans, isEmpty);
   });
 
@@ -72,9 +77,10 @@ void main() {
   });
 
   test('分钟级任务时间仍能进入甘特图', () {
-    final spans = buildGanttSpans([
-      received('精确任务', '2026-10-21T09:30:00', '2026-10-22T17:45:00')
-    ], DateTime.utc(2026,10,1), DateTime.utc(2026,10,31));
+    final spans = buildGanttSpans(
+        [received('精确任务', '2026-10-21T09:30:00', '2026-10-22T17:45:00')],
+        DateTime.utc(2026, 10, 1),
+        DateTime.utc(2026, 10, 31));
     expect(spans.single.startColumn, 20);
     expect(spans.single.dayCount, 2);
   });

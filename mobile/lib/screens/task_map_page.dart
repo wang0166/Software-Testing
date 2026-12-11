@@ -3,7 +3,6 @@ import '../core/app_state.dart';
 import '../core/models.dart';
 import '../core/theme.dart';
 import '../widgets/ui.dart';
-import '../widgets/business.dart';
 import '../widgets/insight_charts.dart';
 import '../core/insight_metrics.dart';
 
@@ -39,7 +38,9 @@ class _TaskMapPageState extends State<TaskMapPage> {
     _reload();
   }
 
-  void _reload() => _future = _load();
+  void _reload() {
+    _future = _load();
+  }
 
   Future<_TaskMapData> _load() async {
     List<TaskItem> received = const [];
@@ -107,10 +108,8 @@ class _TaskMapPageState extends State<TaskMapPage> {
     onRefresh: _refresh,
     child: ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 35),
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 35),
       children: [
-        const BusinessHeading(title: 'AI地图', subtitle: '数据收集 · 任务展示 · AI分析（DeepSeek）'),
-        const SizedBox(height: 13),
         Row(children: [
           for(var i = 0; i < 3; i++) Expanded(child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3), child: InkWell(
