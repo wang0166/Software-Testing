@@ -1,5 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, type OrgUnit, type UserRow } from '../api/client';
+import { CONTRACT_ACCESS } from '../api/contracts';
 import { getEmployeeDisableCheck, startEmployeeHandover, type EmployeeDisableCheck } from '../api/employeeHandover';
 import { Modal } from '../components/ui';
 import { labelToCode } from '../constants/roles';
@@ -18,9 +20,12 @@ interface UserDetailsProps {
 }
 
 export function UserDetails({ user, departments, busy, demo, children, onClose, onToggleStatus, onResetPassword, onRemove }: UserDetailsProps) {
+  const navigate = useNavigate();
   const enabled = user.status === '启用';
   const role = labelToCode(user.role) ?? user.role;
   const supportsHandover = !demo && role !== 'ADMIN' && role !== 'FOUNDER';
+  const permissions = api.permissions();
+  const canReadContracts = !demo && role !== 'ADMIN' && CONTRACT_ACCESS.materials.some(permission => permissions.includes(permission));
   const [result, setResult] = useState<EmployeeDisableCheck | null>(null);
   const [error, setError] = useState('');
   const [working, setWorking] = useState<'check' | 'handover' | null>(null);
@@ -70,6 +75,7 @@ export function UserDetails({ user, departments, busy, demo, children, onClose, 
   };
 
   return <Modal title="用户详情" onClose={blocked ? undefined : onClose} footer={<div className="pd-detail-actions">
+    {canReadContracts && <button className="pd-btn" type="button" disabled={blocked} onClick={() => navigate('/users/' + encodeURIComponent(user.id) + '/contracts')}>合同材料</button>}
     <button className="pd-btn" disabled={blocked} onClick={() => enabled && supportsHandover ? check(true) : onToggleStatus()}>{enabled ? '停用' : '启用'}</button>
     {supportsHandover && user.status === '停用' && <button className="pd-btn" disabled={blocked} onClick={() => check(false)}>查看交接记录</button>}
     <button className="pd-btn" disabled={blocked} onClick={onResetPassword}>重置密码</button>

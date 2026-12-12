@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { contracts, type ContractFile } from '../api/contracts';
+import { contracts, type ContractFile } from '../api/contractReviewApi';
 import { useAsync } from '../hooks/hooks';
 
 export function ContractReviews() {
