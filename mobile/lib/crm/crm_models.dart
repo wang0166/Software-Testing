@@ -5,6 +5,7 @@ class CrmAccess {
   final bool customers, editCustomers, sensitiveCustomers, revenue;
   final bool employees, contractAlerts, contracts, editEmployees, mallOrders;
   final bool createCustomers, editMembership, linkSources, redeemBenefits, writeActivities, assignOwners, auditRead, requestBenefitChanges, requestReversal, requestRenewal, offlineOrderRead, offlineOrderWrite;
+  final bool contacts, manageContacts;
   const CrmAccess({this.customers = false, this.editCustomers = false,
     this.sensitiveCustomers = false, this.revenue = false,
     this.employees = false, this.contractAlerts = false, this.contracts = false,
@@ -13,7 +14,8 @@ class CrmAccess {
     this.redeemBenefits = false, this.writeActivities = false,
     this.assignOwners = false, this.auditRead = false, this.requestBenefitChanges = false,
     this.requestReversal = false, this.requestRenewal = false,
-    this.offlineOrderRead = false, this.offlineOrderWrite = false});
+    this.offlineOrderRead = false, this.offlineOrderWrite = false,
+    this.contacts = false, this.manageContacts = false});
 
   factory CrmAccess.forUser(UserProfile? user) {
     if (user == null || !user.isActive) { return const CrmAccess(); }
@@ -52,6 +54,9 @@ class CrmAccess {
       contracts: founder || hr || p.contains('HR_CONTRACT_READ'),
       editEmployees: founder || hr || p.contains('HR_WRITE'),
       mallOrders: founder || manager || operations || finance || p.contains('CRM_ORDER_READ'),
+      contacts: founder || manager || lead || staff || operations || resource ||
+        p.contains('CRM_CONTACT_READ'),
+      manageContacts: founder || manager || operations || p.contains('CRM_CONTACT_WRITE'),
     );
   }
 }
@@ -66,19 +71,63 @@ class CrmPage<T> {
 class CrmCustomer {
   final String id, name, category, business, memberTier, memberExpiresAt;
   final String maskedContact, ownerName, remark, linkedMallMemberId, linkedTicketCardId;
-  final String memberStatus, memberJoinedAt;
+  final String memberStatus, memberJoinedAt, businessCreditCode, lastFollowUpAt;
   final int ownerId, departmentId, teamId, annualCardUsed, annualCardLimit;
   final bool sensitive;
+  final List<int>? _ownerIds;
+  final List<String>? _ownerNames;
+  List<int> get ownerIds => _ownerIds ?? (ownerId > 0 ? [ownerId] : const []);
+  List<String> get ownerNames => _ownerNames ?? (ownerName.isNotEmpty ? [ownerName] : const []);
+  String get ownersLabel => ownerNames.isNotEmpty ? ownerNames.join('、') :
+      (ownerIds.isEmpty ? '未分配' : ownerIds.map((id) => '员工#$id').join('、'));
   const CrmCustomer({required this.id, required this.name, required this.category,
     required this.business, required this.memberTier, required this.memberExpiresAt,
     required this.maskedContact, required this.ownerName, required this.remark,
     this.linkedMallMemberId = '', this.linkedTicketCardId = '',
     this.memberStatus = 'ACTIVE', this.memberJoinedAt = '',
+    this.businessCreditCode = '', this.lastFollowUpAt = '',
     required this.ownerId, required this.departmentId, this.teamId = 0,
-    this.annualCardUsed = 0, this.annualCardLimit = 0, this.sensitive = false});
+    this.annualCardUsed = 0, this.annualCardLimit = 0, this.sensitive = false,
+    List<int>? ownerIds, List<String>? ownerNames})
+      : _ownerIds = ownerIds, _ownerNames = ownerNames;
   factory CrmCustomer.fromJson(dynamic raw) {
     final j = mapOf(raw);
+    final rawIds = j['ownerIds'];
+    final rawNames = listOf(j['ownerNames']);
+    final owners = <int, String>{};
+    if (rawIds is List) {
+      for (var i = 0; i < rawIds.length; i++) {
+        final id = intOf(rawIds[i]);
+        if (id <= 0 || owners.containsKey(id)) continue;
+        final name = i < rawNames.length ? textOf(rawNames[i]).trim() : '';
+        final legacyName = id == intOf(j['ownerId']) ? textOf(j['ownerName']).trim() : '';
+        owners[id] = name.isNotEmpty ? name : legacyName.isNotEmpty ? legacyName : '员工#$id';
+      }
+      // A legacy server may emit ownerIds: [] as a default field while still
+      // returning the old single-owner fields. Preserve that owner unless the
+      // legacy ownerId is also empty.
+      final legacyPrimaryId = intOf(j['ownerId']);
+      if (owners.isEmpty && legacyPrimaryId > 0) {
+        final legacyPrimaryName = textOf(j['ownerName']).trim();
+        owners[legacyPrimaryId] = legacyPrimaryName.isEmpty
+            ? '员工#$legacyPrimaryId'
+            : legacyPrimaryName;
+      }
+      // Legacy ownerId is the primary owner. Keep it first even if a server
+      // returns ownerIds in a different order; remaining IDs are collaborators.
+      final primaryId = intOf(j['ownerId']);
+      if (primaryId > 0 && owners.containsKey(primaryId)) {
+        final primaryName = owners.remove(primaryId)!;
+        final ordered = <int, String>{primaryId: primaryName, ...owners};
+        owners
+          ..clear()
+          ..addAll(ordered);
+      }
+    }
+    final ids = rawIds is List ? List<int>.unmodifiable(owners.keys) : null;
+    final resolvedNames = rawIds is List ? List<String>.unmodifiable(owners.values) : null;
     return CrmCustomer(
+      ownerIds: ids, ownerNames: resolvedNames,
       id: textOf(j['id']), name: textOf(j['name']),
       category: textOf(j['category'], 'PERSON'),
       business: textOf(j['business'], '会员服务'),
@@ -89,8 +138,10 @@ class CrmCustomer {
       linkedTicketCardId: textOf(j['linkedTicketCardId']),
       memberStatus: textOf(j['memberStatus'], 'ACTIVE'),
       memberJoinedAt: textOf(j['memberJoinedAt']),
-      ownerName: textOf(j['ownerName']), remark: textOf(j['remark']),
-      ownerId: intOf(j['ownerId']), departmentId: intOf(j['departmentId']),
+      businessCreditCode: textOf(j['businessCreditCode']),
+      lastFollowUpAt: textOf(j['lastFollowUpAt']),
+      ownerName: resolvedNames != null ? (resolvedNames.isEmpty ? '' : resolvedNames.first) : textOf(j['ownerName']), remark: textOf(j['remark']),
+      ownerId: ids != null ? (ids.isEmpty ? 0 : ids.first) : intOf(j['ownerId']), departmentId: intOf(j['departmentId']),
       teamId: intOf(j['teamId']),
       annualCardUsed: intOf(j['annualCardUsed']),
       annualCardLimit: intOf(j['annualCardLimit']),
@@ -99,6 +150,11 @@ class CrmCustomer {
   }
   bool get isCompany => category == 'COMPANY';
   String get effectiveMemberStatus {
+    // Ordinary customers are not members, even if an older API defaults the
+    // missing memberStatus field to ACTIVE.
+    if (isCompany || memberTier.trim().isEmpty || memberTier == '普通客户') {
+      return 'INACTIVE';
+    }
     if (memberStatus.toUpperCase() != 'ACTIVE') {
       return memberStatus;
     }
@@ -106,7 +162,9 @@ class CrmCustomer {
     if (expiry == null) {
       return memberStatus;
     }
-    final today = DateTime.now();
+    // Membership validity follows the business timezone (China), not the
+    // handset timezone. Staff may travel or use devices configured overseas.
+    final today = chinaNow;
     if (DateTime(expiry.year, expiry.month, expiry.day)
         .isBefore(DateTime(today.year, today.month, today.day))) {
       return 'EXPIRED';
@@ -121,14 +179,17 @@ class CrmCustomer {
     'linkedMallMemberId': linkedMallMemberId,
     'linkedTicketCardId': linkedTicketCardId,
     'memberStatus': memberStatus, 'memberJoinedAt': memberJoinedAt,
-    'ownerId': ownerId, 'departmentId': departmentId, 'teamId': teamId,
+    'businessCreditCode': businessCreditCode, 'lastFollowUpAt': lastFollowUpAt,
+    'ownerId': ownerId, 'ownerIds': ownerIds, 'ownerNames': ownerNames,
+    'departmentId': departmentId, 'teamId': teamId,
     'annualCardUsed': annualCardUsed, 'annualCardLimit': annualCardLimit,
     'sensitive': sensitive,
   };
   CrmCustomer copyWith({String? name, String? category, String? business,
     String? memberTier, String? memberExpiresAt, String? remark,
     String? linkedMallMemberId, String? linkedTicketCardId,
-    String? memberStatus, String? memberJoinedAt}) => CrmCustomer.fromJson({
+    String? memberStatus, String? memberJoinedAt, String? businessCreditCode,
+    String? lastFollowUpAt}) => CrmCustomer.fromJson({
       ...toJson(),
       if (name != null) 'name': name,
       if (category != null) 'category': category,
@@ -140,7 +201,100 @@ class CrmCustomer {
       if (linkedTicketCardId != null) 'linkedTicketCardId': linkedTicketCardId,
       if (memberStatus != null) 'memberStatus': memberStatus,
       if (memberJoinedAt != null) 'memberJoinedAt': memberJoinedAt,
+      if (businessCreditCode != null) 'businessCreditCode': businessCreditCode,
+      if (lastFollowUpAt != null) 'lastFollowUpAt': lastFollowUpAt,
     });
+}
+
+class CrmContact {
+  final String id, customerId, name, position, phone, email, note, status;
+  final bool isPrimary;
+  const CrmContact({required this.id, required this.customerId, required this.name,
+    this.position = '', this.phone = '', this.email = '', this.note = '',
+    this.status = 'ACTIVE', this.isPrimary = false});
+  factory CrmContact.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmContact(id: textOf(j['id']), customerId: textOf(j['customerId']),
+      name: textOf(j['name']), position: textOf(j['position']),
+      phone: textOf(j['phone'], textOf(j['maskedPhone'])),
+      email: textOf(j['email'], textOf(j['maskedEmail'])),
+      note: textOf(j['note']), status: textOf(j['status'], 'ACTIVE'),
+      isPrimary: j['isPrimary'] == true || j['primary'] == true);
+  }
+  bool get active => status.toUpperCase() == 'ACTIVE';
+}
+
+String _maskCrmPhone(String value) {
+  if (value.isEmpty || value.contains('*') || value.contains('•') || value.contains('隐藏')) {
+    return value;
+  }
+  final digits = value.replaceAll(RegExp(r'\D'), '');
+  if (digits.length < 7) return '已脱敏';
+  return '${digits.substring(0, 3)}****${digits.substring(digits.length - 4)}';
+}
+
+String _maskCrmEmail(String value) {
+  if (value.isEmpty || value.contains('*') || value.contains('•') || value.contains('隐藏')) {
+    return value;
+  }
+  final at = value.indexOf('@');
+  if (at <= 0) return '已脱敏';
+  final local = value.substring(0, at);
+  final domain = value.substring(at);
+  return '${local.substring(0, 1)}***$domain';
+}
+
+/// Defense-in-depth redaction for client-side views. The server must enforce
+/// the same permission and must never rely on this UI helper as authorization.
+CrmContact crmContactForUser(UserProfile user, CrmContact contact) {
+  if (CrmAccess.forUser(user).sensitiveCustomers) return contact;
+  return CrmContact(
+    id: contact.id,
+    customerId: contact.customerId,
+    name: contact.name,
+    position: contact.position,
+    phone: _maskCrmPhone(contact.phone),
+    email: _maskCrmEmail(contact.email),
+    note: contact.note,
+    status: contact.status,
+    isPrimary: contact.isPrimary,
+  );
+}
+
+class CrmDuplicateMatch {
+  final CrmCustomer customer;
+  final List<String> matchedFields;
+  const CrmDuplicateMatch({required this.customer, this.matchedFields = const []});
+  factory CrmDuplicateMatch.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmDuplicateMatch(customer: CrmCustomer.fromJson(j['customer'] ?? j),
+      matchedFields: listOf(j['matchedFields']).map((e) => textOf(e)).toList());
+  }
+}
+
+class CrmFollowUpReminder {
+  final String activityId, customerId, customerName, title, dueDate, nextPlan, status, ownerName;
+  const CrmFollowUpReminder({required this.activityId, required this.customerId,
+    required this.customerName, required this.title, required this.dueDate,
+    this.nextPlan = '', this.status = 'IN_PROGRESS', this.ownerName = ''});
+  factory CrmFollowUpReminder.fromJson(dynamic raw) {
+    final j = mapOf(raw);
+    return CrmFollowUpReminder(activityId: textOf(j['activityId'], textOf(j['id'])),
+      customerId: textOf(j['customerId']), customerName: textOf(j['customerName']),
+      title: textOf(j['title']), dueDate: textOf(j['dueDate'], textOf(j['nextDate'])),
+      nextPlan: textOf(j['nextPlan']), status: textOf(j['status'], 'IN_PROGRESS'),
+      ownerName: textOf(j['ownerName']));
+  }
+  String get bucket {
+    final due = DateTime.tryParse(dueDate);
+    if (due == null) return 'UPCOMING';
+    final now = chinaNow;
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(due.year, due.month, due.day);
+    if (day.isBefore(today)) return 'OVERDUE';
+    if (day == today) return 'TODAY';
+    return 'UPCOMING';
+  }
 }
 
 class CrmBenefit {
@@ -238,7 +392,7 @@ String crmPassStatusLabel(String status) => const {
 }[status.toUpperCase()] ?? status;
 
 String crmMemberStatusLabel(String status) => const {
-  'ACTIVE': '有效', 'EXPIRED': '已过期', 'INACTIVE': '未激活',
+  'ACTIVE': '有效', 'EXPIRED': '已过期', 'INACTIVE': '非会员/未激活',
   'DISABLED': '已停用',
 }[status.toUpperCase()] ?? status;
 
