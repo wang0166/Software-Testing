@@ -530,7 +530,7 @@ class DemoCrmGateway implements CrmGateway {
         role: 'EMPLOYEE',
         accountStatus: 'ACTIVE',
         contractEnd: _dateAfter(160),
-        contractArchiveStatus: 'MISSING'),
+        contractArchiveStatus: 'ARCHIVED'),
     EmployeeArchive(
         id: 8,
         departmentId: 3,
@@ -540,7 +540,7 @@ class DemoCrmGateway implements CrmGateway {
         role: 'TEAM_LEADER',
         accountStatus: 'ACTIVE',
         contractEnd: _dateAfter(9),
-        contractArchiveStatus: 'ARCHIVED'),
+        contractArchiveStatus: 'MISSING'),
     EmployeeArchive(
         id: 3,
         departmentId: 3,
@@ -550,7 +550,7 @@ class DemoCrmGateway implements CrmGateway {
         role: 'DEPT_MANAGER',
         accountStatus: 'ACTIVE',
         contractEnd: _dateAfter(240),
-        contractArchiveStatus: 'MISSING'),
+        contractArchiveStatus: 'ARCHIVED'),
     const EmployeeArchive(
         id: 1,
         departmentId: 0,
@@ -580,7 +580,7 @@ class DemoCrmGateway implements CrmGateway {
         role: 'DEPT_MANAGER',
         accountStatus: 'ACTIVE',
         contractEnd: _dateAfter(-6),
-        contractArchiveStatus: 'MISSING'),
+        contractArchiveStatus: 'ARCHIVED'),
     const EmployeeArchive(
         id: 14,
         departmentId: 3,
@@ -590,7 +590,7 @@ class DemoCrmGateway implements CrmGateway {
         role: 'EMPLOYEE',
         accountStatus: 'DISABLED',
         contractEnd: '2026-01-01',
-        contractArchiveStatus: 'MISSING'),
+        contractArchiveStatus: 'ARCHIVED'),
   ];
 
   static String _dateAfter(int days) {
@@ -940,8 +940,9 @@ class DemoCrmGateway implements CrmGateway {
     final index = contactId == null
         ? -1
         : rows.indexWhere((item) => item.id == contactId);
-    if (contactId != null && index < 0)
+    if (contactId != null && index < 0) {
       throw const AppFailure('联系人不存在或不属于当前客户');
+    }
     if (isPrimary && !active) throw const AppFailure('停用联系人不能设为主要联系人');
     if (isPrimary) {
       for (var i = 0; i < rows.length; i++) {
@@ -1065,8 +1066,9 @@ class DemoCrmGateway implements CrmGateway {
       final customer = customerMap[activity.customerId];
       if (customer == null) continue;
       final note = CrmFollowUpNote.parse(activity.note);
-      if (note.nextDate.isEmpty || DateTime.tryParse(note.nextDate) == null)
+      if (note.nextDate.isEmpty || DateTime.tryParse(note.nextDate) == null) {
         continue;
+      }
       rows.add(CrmFollowUpReminder(
           activityId: activity.id,
           customerId: customer.id,
@@ -1109,8 +1111,9 @@ class DemoCrmGateway implements CrmGateway {
                 .contains(query))
         .toList();
     final start = ((page < 1 ? 1 : page) - 1) * size;
-    if (start >= filtered.length)
+    if (start >= filtered.length) {
       return CrmPage(items: const [], total: filtered.length, hasMore: false);
+    }
     final items = filtered.skip(start).take(size).toList();
     return CrmPage(
         items: items,
@@ -1468,8 +1471,9 @@ class DemoCrmGateway implements CrmGateway {
     }
     final c = _authorizedCustomer(user, customerId);
     final ids = ownerIds.toSet().toList();
-    if (handoverNote.trim().length > 200)
+    if (handoverNote.trim().length > 200) {
       throw const AppFailure('交接说明不能超过 200 字');
+    }
     if (ids.isEmpty || ids.any((id) => id <= 0)) {
       throw const AppFailure('请至少选择一位负责人');
     }
@@ -1822,12 +1826,12 @@ class DemoCrmGateway implements CrmGateway {
         fileName: fileName,
         fileType: extension,
         uploadedAt: DateTime.now().toIso8601String(),
-        status: 'PENDING');
+        status: 'ARCHIVED');
     _contractDocs
         .putIfAbsent(employeeId, () => <CrmContractDocument>[])
         .insert(0, document);
     _employees[index] =
-        _employees[index].copyWith(contractArchiveStatus: 'PENDING');
+        _employees[index].copyWith(contractArchiveStatus: 'ARCHIVED');
     return document;
   }
 
@@ -1899,13 +1903,10 @@ class ApiCrmGateway implements CrmGateway {
       if (response.statusCode == 403) {
         throw const AppFailure('服务器拒绝访问：没有对应数据权限');
       }
-      final envelope = mapOf(jsonDecode(utf8.decode(response.bodyBytes)));
       if (response.statusCode == 404) {
-        if (intOf(envelope['code'], -1) == 40401) {
-          throw const AppFailure('该客户或记录不存在，或当前账号无权查看');
-        }
         throw const AppFailure('二期接口尚未部署，请联系后端联调');
       }
+      final envelope = mapOf(jsonDecode(utf8.decode(response.bodyBytes)));
       if (response.statusCode < 200 ||
           response.statusCode >= 300 ||
           intOf(envelope['code'], -1) != 0) {
@@ -2091,8 +2092,9 @@ class ApiCrmGateway implements CrmGateway {
     if (ids.isEmpty || ids.any((id) => id <= 0)) {
       throw const AppFailure('请至少选择一位负责人');
     }
-    if (handoverNote.trim().length > 200)
+    if (handoverNote.trim().length > 200) {
       throw const AppFailure('交接说明不能超过 200 字');
+    }
     final result =
         await _request('PUT', '${_customerPath(customerId)}/owner', data: {
       'ownerIds': ids,
@@ -2400,7 +2402,9 @@ class ApiCrmGateway implements CrmGateway {
                 !const {'COMPLETED', 'CANCELLED'}.contains(item.status))) {
               final note = CrmFollowUpNote.parse(activity.note);
               if (note.nextDate.isEmpty ||
-                  DateTime.tryParse(note.nextDate) == null) continue;
+                  DateTime.tryParse(note.nextDate) == null) {
+                continue;
+              }
               reminders.add(CrmFollowUpReminder(
                   activityId: activity.id,
                   customerId: customer.id,
@@ -2450,12 +2454,16 @@ class ApiCrmGateway implements CrmGateway {
           final item = CrmActivity.fromJson(raw);
           if (item.kind == 'FOLLOW_UP' &&
               item.id.isNotEmpty &&
-              seen.add(item.id)) legacy.add(item);
+              seen.add(item.id)) {
+            legacy.add(item);
+          }
         }
         final total = intOf(envelope['total'], -1);
         if (legacyResult is List ||
             total < 0 ||
-            legacyPage * legacySize >= total) break;
+            legacyPage * legacySize >= total) {
+          break;
+        }
         if (rawRows.isEmpty) break;
       }
       legacy.sort((a, b) => b.date.compareTo(a.date));
@@ -2468,8 +2476,9 @@ class ApiCrmGateway implements CrmGateway {
                   .contains(query))
           .toList();
       final start = ((page < 1 ? 1 : page) - 1) * size;
-      if (start >= filtered.length)
+      if (start >= filtered.length) {
         return CrmPage(items: const [], total: filtered.length, hasMore: false);
+      }
       final items = filtered.skip(start).take(size).toList();
       return CrmPage(
           items: items,
@@ -2580,8 +2589,9 @@ class ApiCrmGateway implements CrmGateway {
       // Legacy plain arrays or objects without a total have no known next page.
       final total = intOf(envelope['total'], -1);
       if (result is List || total < 0 || page * size >= total) break;
-      if (rows.isEmpty || newCount == 0)
+      if (rows.isEmpty || newCount == 0) {
         throw const AppFailure('客户跟进分页异常，请刷新重试');
+      }
     }
     followUps.sort((a, b) => b.date.compareTo(a.date));
     return followUps.take(20).toList();
