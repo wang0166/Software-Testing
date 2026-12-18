@@ -59,9 +59,10 @@ public class CalendarService {
 
         List<TaskRow> tasks = jdbcTemplate.query(
                 "SELECT t.id AS task_id, a.id AS assignment_id, t.name, a.execution_status, a.review_status, "
-                        + "t.start_date, t.deadline FROM task_assignments a JOIN tasks t ON t.id = a.task_id "
-                        + "WHERE a.assignee_id = ? AND t.start_date < ? AND t.deadline >= ? "
-                        + "ORDER BY t.deadline, t.id",
+                        + "t.start_date, COALESCE(a.deadline, t.deadline) AS deadline "
+                        + "FROM task_assignments a JOIN tasks t ON t.id = a.task_id "
+                        + "WHERE a.assignee_id = ? AND t.start_date < ? AND COALESCE(a.deadline, t.deadline) >= ? "
+                        + "ORDER BY COALESCE(a.deadline, t.deadline), t.id",
                 (rs, index) -> new TaskRow(
                         rs.getLong("task_id"),
                         rs.getLong("assignment_id"),
@@ -107,7 +108,8 @@ public class CalendarService {
         List<TaskMapItemDto> items = jdbcTemplate.query(
                 "SELECT * FROM ("
                         + "SELECT 'DISPATCHED' AS source, t.id AS task_id, a.id AS assignment_id, "
-                        + "CAST(NULL AS BIGINT) AS personal_task_id, t.name, t.details, t.start_date, t.deadline, "
+                        + "CAST(NULL AS BIGINT) AS personal_task_id, t.name, t.details, t.start_date, "
+                        + "COALESCE(a.deadline, t.deadline) AS deadline, "
                         + "t.urgency, a.execution_status, a.review_status, t.task_type, "
                         + "latest.progress_percent, latest.note AS progress_note, "
                         + "latest.created_at AS progress_updated_at, "

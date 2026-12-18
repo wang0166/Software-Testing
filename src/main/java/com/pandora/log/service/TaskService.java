@@ -144,7 +144,7 @@ public class TaskService {
         String placeholders = String.join(",", Collections.nCopies(userIds.size(), "?"));
         List<SubordinateTaskRow> taskRows = jdbcTemplate.query(
                 "SELECT a.id AS assignment_id, a.assignee_id, t.id AS task_id, t.name, t.details, "
-                        + "t.start_date, t.deadline, t.urgency, t.task_type, a.execution_status, a.review_status, "
+                        + "t.start_date, COALESCE(a.deadline, t.deadline) AS deadline, t.urgency, t.task_type, a.execution_status, a.review_status, "
                         + "s.id AS sender_id, s.real_name AS sender_name, u.real_name AS assignee_name, a.updated_at, "
                         + "latest.progress_percent, latest.note AS progress_note, "
                         + "latest.created_at AS progress_updated_at, "
@@ -250,8 +250,8 @@ public class TaskService {
                 Long.class, currentUser.id(), name, details, startDate, deadline, urgency);
         for (Long assigneeId : assigneeIds) {
             jdbcTemplate.update(
-                    "INSERT INTO task_assignments (task_id, assignee_id) VALUES (?, ?)",
-                    taskId, assigneeId);
+                    "INSERT INTO task_assignments (task_id, assignee_id, deadline) VALUES (?, ?, ?)",
+                    taskId, assigneeId, deadline);
         }
         auditTrail.success("派发任务", "TASK", taskId, AuditTrail.USER,
                 "直接派发任务 #" + taskId + "，接收人 " + assigneeIds.size() + " 人", List.of());
@@ -609,18 +609,26 @@ public class TaskService {
             return;
         }
 
+        LocalDateTime previousDeadline = jdbcTemplate.queryForObject(
+                "SELECT deadline FROM tasks WHERE id = ?", LocalDateTime.class, request.taskId());
         jdbcTemplate.update(
                 "UPDATE tasks SET name = ?, details = ?, start_date = ?, deadline = ?, urgency = ?, "
                         + "task_type = ?, updated_at = now() WHERE id = ?",
                 request.name(), request.details(), request.startDate(), request.deadline(),
                 request.urgency(), request.taskType(), request.taskId());
 
+        // 未被交接单独调整过的接收人跟随任务新截止时间；已独立调整的保持原值。
+        jdbcTemplate.update(
+                "UPDATE task_assignments SET deadline = ?, updated_at = now() "
+                        + "WHERE task_id = ? AND (deadline IS NULL OR deadline = ?)",
+                request.deadline(), request.taskId(), previousDeadline);
+
         List<Long> assigneeIds = request.assigneeIds();
         for (Long assigneeId : assigneeIds) {
             jdbcTemplate.update(
-                    "INSERT INTO task_assignments (task_id, assignee_id) VALUES (?, ?) "
+                    "INSERT INTO task_assignments (task_id, assignee_id, deadline) VALUES (?, ?, ?) "
                             + "ON CONFLICT (task_id, assignee_id) DO NOTHING",
-                    request.taskId(), assigneeId);
+                    request.taskId(), assigneeId, request.deadline());
         }
         String placeholders = String.join(",", Collections.nCopies(assigneeIds.size(), "?"));
         List<Object> args = new ArrayList<>();
@@ -839,7 +847,8 @@ public class TaskService {
         pageArgs.add(pageQuery.size());
         pageArgs.add(pageQuery.offset());
         List<ReceivedTaskDto> items = jdbcTemplate.query(
-                "SELECT a.id AS assignment_id, t.id AS task_id, t.name, t.details, t.start_date, t.deadline, "
+                "SELECT a.id AS assignment_id, t.id AS task_id, t.name, t.details, t.start_date, "
+                        + "COALESCE(a.deadline, t.deadline) AS deadline, "
                         + "t.urgency, t.task_type, a.execution_status, a.review_status, s.id AS sender_id, "
                         + "s.real_name AS sender_name, a.updated_at, latest.progress_percent, "
                         + "latest.note AS progress_note, latest.created_at AS progress_updated_at, "
@@ -1159,7 +1168,8 @@ public class TaskService {
             throw new BusinessException(ErrorCode.TASK_ACCESS_DENIED);
         }
         List<AssignmentDetailDto> rows = jdbcTemplate.query(
-                "SELECT a.id AS assignment_id, t.id AS task_id, t.name, t.details, t.start_date, t.deadline, "
+                "SELECT a.id AS assignment_id, t.id AS task_id, t.name, t.details, t.start_date, "
+                        + "COALESCE(a.deadline, t.deadline) AS deadline, "
                         + "t.urgency, t.task_type, a.execution_status, a.review_status, s.id AS sender_id, "
                         + "s.real_name AS sender_name, latest.progress_percent, latest.note AS progress_note, "
                         + "latest.created_at AS progress_updated_at, "
@@ -1316,8 +1326,8 @@ public class TaskService {
                 values.deadline(), values.urgency(), values.taskType());
         for (Long assigneeId : assigneeIds) {
             jdbcTemplate.update(
-                    "INSERT INTO task_assignments (task_id, assignee_id) VALUES (?, ?)",
-                    taskId, assigneeId);
+                    "INSERT INTO task_assignments (task_id, assignee_id, deadline) VALUES (?, ?, ?)",
+                    taskId, assigneeId, values.deadline());
         }
         return taskId;
     }
