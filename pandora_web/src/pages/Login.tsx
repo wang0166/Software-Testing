@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, NavLink, useLocation, Navigate, matchPath } from 'react-router-dom';
 import { api } from '../api/client';
-import { CRM_ACCESS } from '../api/crm';
-import { CONTRACT_ACCESS } from '../api/contracts';
 import { DEVELOPMENT_TOOLS, isMock, setMockMode } from '../api/http';
 import { useToast } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
@@ -45,13 +43,12 @@ const navigation = [
   { to: '/org', label: '组织管理', icon: 'org' },
   { to: '/matters', label: '事件纪', icon: 'matters' },
   { to: '/audits', label: '操作记录', icon: 'audit' },
-  { to: '/service-approvals', label: '客户服务审批', icon: 'review', access: CRM_ACCESS.services },
-  { to: '/offline-finance', label: '线下订单与财务', icon: 'receipt', access: CRM_ACCESS.finance },
-  { to: '/mall-imports', label: '商城订单导入', icon: 'upload', access: CRM_ACCESS.imports },
-  { to: '/contract-reviews', label: '劳动合同审核', icon: 'review', access: CONTRACT_ACCESS.queue },
+  { to: '/finance', label: '财务管理', icon: 'receipt' },
+  { to: '/mall-imports', label: '商城订单导入', icon: 'upload' },
+  { to: '/contract-reviews', label: '劳动合同审核', icon: 'review' },
 ] as const;
 
-export function Layout({ children, access }: { children: React.ReactNode; access?: readonly string[] }) {
+export function Layout({ children }: { children: React.ReactNode }) {
   const nav = useNavigate();
   const loc = useLocation();
   const user = api.currentUser();
@@ -67,8 +64,8 @@ export function Layout({ children, access }: { children: React.ReactNode; access
   if (session.loading) return <div className="pd-session-state">正在核对登录状态…</div>;
   if (session.error) return <div className="pd-session-state" role="alert"><p>{session.error}</p><button className="pd-btn" onClick={session.reload}>重试</button><button className="pd-btn" onClick={() => nav('/login')}>重新登录</button></div>;
   if (session.data?.role !== 'ADMIN') return <Navigate to="/login" replace />;
-  const hasAccess = (permissions: readonly string[]) => permissions.some(permission => session.data?.permissions?.includes(permission));
-  const visibleNavigation = navigation.filter(item => !('access' in item) || hasAccess(item.access));
+  // ADMIN 菜单全量展示，接口权限由后端逐次鉴权并返回可读的 403 原因。
+  const visibleNavigation = navigation;
   const currentLabel = navigation.find(item => item.to === loc.pathname)?.label ??
     (matchPath('/users/:employeeId/contracts', loc.pathname) ? '员工合同材料' : '');
   return <div className="pd-layout">
@@ -81,7 +78,7 @@ export function Layout({ children, access }: { children: React.ReactNode; access
     </aside>
     <main className="pd-main"><div className="pd-workspace-header"><span>工作空间 <span className="pd-breadcrumb-divider">/</span> {currentLabel}</span><span className={'pd-environment ' + (isMock() ? 'demo' : '')}>{isMock() ? '演示环境' : '标准模式'}</span></div>
       {isMock() && <div className="pd-mode-banner" role="status"><span className="pd-mode-dot" />当前为演示预览，所有操作不会写入服务器。</div>}
-      <div className="pd-page">{access && !hasAccess(access) ? <div className="pd-card" role="alert">当前账号没有此业务权限，请联系管理员授权。</div> : children}</div>
+      <div className="pd-page">{children}</div>
     </main>
   </div>;
 }

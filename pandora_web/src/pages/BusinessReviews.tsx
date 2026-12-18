@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { crm, CRM_ACCESS, CRM_PAGE_SIZE, REVIEW_NOTE_LIMIT, REVIEW_STATUSES, SERVICE_TYPES, type ReviewDecision, type ReviewKind, type ReviewRow, type ReviewStatus, type ReviewType } from '../api/crm';
-import { api } from '../api/client';
+import { crm, CRM_PAGE_SIZE, REVIEW_NOTE_LIMIT, REVIEW_STATUSES, SERVICE_TYPES, type ReviewDecision, type ReviewKind, type ReviewRow, type ReviewStatus, type ReviewType } from '../api/crm';
 import { ApiError } from '../api/http';
 import { Empty, Modal, Skeleton, useConfirm, useToast } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
@@ -19,19 +18,10 @@ export function ServiceApprovals() {
   </div>;
 }
 
-export function OfflineOrderFinance() {
-  const permissions = api.permissions();
-  const canReview = permissions.includes(CRM_ACCESS.finance[0]);
-  const canReadRevenue = permissions.includes(CRM_ACCESS.finance[1]);
-  const [section, setSection] = useState<'orders' | 'revenue'>(canReview ? 'orders' : 'revenue');
+export function Finance() {
   return <div className="pd-crm-page">
-    <div className="pd-hero"><div><h2>线下订单与财务</h2><p>审核线下订单，核对服务端提供的月度营收。</p></div></div>
-    {canReview && canReadRevenue && <div role="group" aria-label="线下订单与财务功能" className="pd-crm-switch">
-      <button className={'pd-btn' + (section === 'orders' ? ' primary' : '')} aria-pressed={section === 'orders'} onClick={() => setSection('orders')}>订单审核</button>
-      <button className={'pd-btn' + (section === 'revenue' ? ' primary' : '')} aria-pressed={section === 'revenue'} onClick={() => setSection('revenue')}>月度营收</button>
-    </div>}
-    {section === 'orders' && canReview && <ReviewQueue kind="order" />}
-    {section === 'revenue' && canReadRevenue && <RevenuePanel />}
+    <div className="pd-hero"><div><h2>财务管理</h2><p>核对服务端提供的月度营收。</p></div></div>
+    <RevenuePanel />
   </div>;
 }
 
