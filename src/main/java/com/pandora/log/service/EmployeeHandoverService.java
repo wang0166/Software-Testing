@@ -1,5 +1,6 @@
 package com.pandora.log.service;
 
+import java.sql.Timestamp;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -92,25 +93,28 @@ public class EmployeeHandoverService {
         if (Boolean.TRUE.equals(duplicate)) throw new BusinessException(ErrorCode.HANDOVER_ASSIGNEE_CONFLICT,
                 "接收人已持有其中一项任务，请管理员处理后重试");
         transfer(id, "TASK", "SELECT id FROM task_assignments WHERE assignee_id=? AND execution_status<>'COMPLETED'", old);
-        jdbc.query("SELECT a.id,a.task_id,a.execution_status,a.deadline," +
-                "p.progress_percent,p.note FROM task_assignments a LEFT JOIN LATERAL " +
+        // 原接收记录未单独设置截止时间时继承任务本身的截止时间，只写入新接收记录，不改父任务。
+        jdbc.query("SELECT a.id,a.task_id,a.execution_status,COALESCE(a.deadline,t.deadline) AS deadline," +
+                "p.progress_percent,p.note FROM task_assignments a JOIN tasks t ON t.id=a.task_id " +
+                "LEFT JOIN LATERAL " +
                 "(SELECT progress_percent,note FROM task_progress_updates WHERE assignment_id=a.id " +
                 "ORDER BY created_at DESC,id DESC LIMIT 1) p ON true " +
                 "WHERE a.assignee_id=? AND a.execution_status<>'COMPLETED' FOR UPDATE OF a", rs -> {
+            Timestamp inheritedDeadline = rs.getTimestamp("deadline");
             Long newId = jdbc.queryForObject("INSERT INTO task_assignments" +
                     "(task_id,assignee_id,execution_status,review_status,deadline) " +
                     "VALUES (?,?,?,'NONE',?) RETURNING id", Long.class,
                     rs.getLong("task_id"), recipient, rs.getString("execution_status"),
-                    rs.getTimestamp("deadline"));
+                    inheritedDeadline);
             jdbc.update("INSERT INTO task_progress_updates(assignment_id,author_id,execution_status," +
                     "progress_percent,note) VALUES (?,?,?,?,?)", newId, user.id(),
                     rs.getString("execution_status"), rs.getObject("progress_percent") == null ? 0 :
                     rs.getInt("progress_percent"), "交接自原员工；" +
                     (rs.getString("note") == null ? "" : rs.getString("note")));
             jdbc.update("INSERT INTO task_handovers(original_user_id,original_assignment_id,status," +
-                    "new_assignee_id,new_assignment_id,note,completed_by,completed_at) " +
-                    "VALUES (?,?,'COMPLETED',?,?,'员工整批交接',?,now())",
-                    old, rs.getLong("id"), recipient, newId, user.id());
+                    "new_assignee_id,new_assignment_id,deadline,note,completed_by,completed_at) " +
+                    "VALUES (?,?,'COMPLETED',?,?,?,'员工整批交接',?,now())",
+                    old, rs.getLong("id"), recipient, newId, inheritedDeadline, user.id());
         }, old);
         transfer(id, "ISSUED_TASK", "SELECT t.id FROM tasks t WHERE t.sender_id=? " +
                 "AND EXISTS(SELECT 1 FROM task_assignments a WHERE a.task_id=t.id " +

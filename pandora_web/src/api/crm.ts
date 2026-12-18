@@ -52,6 +52,9 @@ async function business<T>(operation: () => Promise<T>): Promise<T> {
   requireRealMode();
   try { return await operation(); }
   catch (error) {
+    if (error instanceof ApiError && (error.httpStatus === 403 || [40301, 40310, 40311, 40314].includes(error.code))) {
+      throw new ApiError(error.httpStatus, error.code, '当前账号无权访问，请核对后台授权和客户范围。' + error.message, error.field);
+    }
     if (error instanceof ApiError && [404, 405, 501].includes(error.httpStatus)) {
       const hint = error.httpStatus === 404 ? '记录不存在或接口尚未部署' : '后端暂未支持此操作';
       throw new ApiError(error.httpStatus, error.code, hint + '，请核对业务接口版本。');
@@ -144,8 +147,9 @@ export const crm = {
   async importCandidates(id: string, rowId: string, keyword: string, page: number) {
     const query = new URLSearchParams({ keyword: keyword.trim() });
     return pageOf(itemPath(itemPath(importPath, id) + '/rows', rowId) + '/candidates', query, page, value => {
-      if (!isObject(value) || !idValue(value.id) || !isLabel(value.name) || typeof value.label !== 'string') throw new Error('客户候选资料不完整');
-      return { id: idValue(value.id), name: value.name, label: value.label, matchReasons: matchReasons(value.matchReasons) };
+      if (!isObject(value) || !idValue(value.id) || !isLabel(value.name) || (value.label != null && typeof value.label !== 'string')) throw new Error('客户候选资料不完整');
+      const detail = value.detail === 'COMPANY' ? '企业' : value.detail === 'PERSON' ? '个人' : '';
+      return { id: idValue(value.id), name: value.name, label: [detail, value.label].filter(Boolean).join(' · '), matchReasons: matchReasons(value.matchReasons) };
     });
   },
   async linkImportRow(batch: ImportBatch, rowId: string, customerId: string) {

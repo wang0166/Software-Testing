@@ -38,7 +38,7 @@ function benefit(value: unknown, id: string): Benefit {
     serviceStatus: value.serviceStatus, version: isCount(value.version) ? value.version : undefined };
 }
 
-function chinaDate(now: Date) {
+export function chinaDate(now: Date) {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 function isDay(value: unknown): value is string {
@@ -133,6 +133,12 @@ function order(value: unknown, customerId?: string): MallOrder {
 function candidate(row: unknown): Candidate {
   if (!isObject(row) || !idValue(row.id) || !isLabel(row.label)) throw new Error('候选资料不完整');
   return { id: idValue(row.id), label: row.label, detail: isLabel(row.detail) ? row.detail : '' };
+}
+
+function checkLinkedFilter(linked: string | undefined, customerId: string) {
+  if ((linked === 'true' && !customerId) || (linked === 'false' && customerId)) {
+    throw new Error('客户关联状态与筛选条件不符');
+  }
 }
 
 export const directory = {
@@ -231,8 +237,21 @@ export const directory = {
     if (!Array.isArray(rows)) throw new Error('负责人列表不完整');
     return rows.map(candidate);
   },
-  async reminders(now = new Date()) {
-    const data = await get<unknown>('/crm/follow-ups/reminders?scope=authorized&days=30');
+  async createFollowUp(customerId: string, input: { title: string; date: string; note: string; nextPlan: string; nextFollowUpDate: string }) {
+    const title = input.title.trim();
+    if (!title || title.length > 200) throw new Error('跟进事项需为 1–200 字');
+    if (!isDay(input.date) || (input.nextFollowUpDate && !isDay(input.nextFollowUpDate))) throw new Error('请核对跟进日期');
+    if (input.nextPlan.length > 500 || input.note.length > 2000) throw new Error('跟进内容超出长度限制');
+    const saved = activity(await post('/crm/activities', {
+      customerId, kind: 'FOLLOW_UP', title, date: input.date, note: input.note.trim(),
+      nextPlan: input.nextPlan.trim(), nextFollowUpDate: input.nextFollowUpDate || null,
+    }), customerId);
+    if (saved.kind !== 'FOLLOW_UP') throw new Error('跟进保存结果类型不正确，请刷新核对');
+    return saved;
+  },
+  async reminders(now = new Date(), days = 30) {
+    if (![7, 30, 90].includes(days)) throw new Error('跟进提醒天数仅支持 7、30、90 天');
+    const data = await get<unknown>('/crm/follow-ups/reminders?scope=authorized&days=' + days);
     const rows = isObject(data) ? data.items : data;
     if (!Array.isArray(rows)) throw new Error('跟进提醒列表不完整');
     const today = chinaDate(now);
@@ -288,11 +307,16 @@ export const directory = {
   members(filters: Filters, page: number) {
     return pageOf('/crm/mall-members', query(filters), page, row => {
       if (!isObject(row) || !idValue(row.memberId) || !isLabel(row.memberName) || (row.customerId != null && !idValue(row.customerId)) || (row.customerName && !idValue(row.customerId))) throw new Error('商城会员资料不完整');
+      checkLinkedFilter(filters.linked, idValue(row.customerId));
       return { ...row, memberId: idValue(row.memberId), customerId: idValue(row.customerId) } as MallMember;
     });
   },
   orders(filters: Filters, page: number, customerId?: string) {
-    return pageOf(customerId ? path(customerId) + '/mall-orders' : '/crm/mall-orders', query(filters), page, row => order(row, customerId));
+    return pageOf(customerId ? path(customerId) + '/mall-orders' : '/crm/mall-orders', query(filters), page, row => {
+      const item = order(row, customerId);
+      checkLinkedFilter(filters.linked, item.customerId ?? '');
+      return item;
+    });
   },
   orderCandidates(id: string, keyword: string, page: number) {
     return pageOf(itemPath('/crm/mall-orders', id) + '/candidates', query({ keyword }), page, candidate);
@@ -306,10 +330,11 @@ export const directory = {
     const params = query(filters);
     const result = await pageOf(customerId ? path(customerId) + '/audit' : '/crm/customer-audits', params, page, row => {
       if (!isObject(row) || !isLabel(row.createdAt) || !isLabel(row.action) || !isLabel(row.source)) throw new Error('客户操作记录不完整');
-      if (customerId ? row.customerId != null && idValue(row.customerId) !== customerId : !idValue(row.customerId) || !isLabel(row.customerName)) {
+      if (customerId ? idValue(row.customerId) !== customerId : !idValue(row.customerId) || !isLabel(row.customerName)) {
         throw new Error('审计记录客户归属异常');
       }
       if (params.has('source') && params.get('source') !== row.source) throw new Error('审计来源与筛选条件不符');
+      if (params.has('operator') && params.get('operator') !== row.operatorName) throw new Error('审计操作人与筛选条件不符');
       if (row.changes != null && (!Array.isArray(row.changes) || row.changes.some(change => !isObject(change) || !isLabel(change.field)
         || ![change.before, change.after].every(v => v === null || typeof v === 'string')))) throw new Error('审计变更字段格式错误');
       return row as unknown as AuditEntry;

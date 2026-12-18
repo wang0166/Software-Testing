@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { directory, type Reminder } from '../api/directory';
+import { chinaDate, directory, type Reminder } from '../api/directory';
 import { Empty } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
-import { Loaded } from './DirectoryView';
+import { Editor, Loaded } from './DirectoryView';
 import { CrmPages } from './CrmView';
 import { CRM_PAGE_SIZE } from '../api/crm';
 
@@ -29,20 +29,40 @@ export function CustomerFilters() {
   </>;
 }
 
-const buckets = { OVERDUE: '逾期', TODAY: '今日', UPCOMING: '未来 30 天' } as const;
+export function FollowUpForm({ id, close, saved }: { id: string; close: () => void; saved: () => void }) {
+  const [form, setForm] = useState(() => ({ title: '', date: chinaDate(new Date()), note: '', nextPlan: '', nextFollowUpDate: '' }));
+  return <Editor title="新增跟进" close={close} submit="保存跟进" save={async () => {
+    await directory.createFollowUp(id, form);
+    saved();
+  }}>
+    <label>跟进事项<input className="pd-input" maxLength={200} required value={form.title} onChange={event => setForm({ ...form, title: event.target.value })} /></label>
+    <label>跟进日期<input className="pd-input" type="date" required value={form.date} onChange={event => setForm({ ...form, date: event.target.value })} /></label>
+    <label>沟通内容<textarea className="pd-input" maxLength={2000} rows={3} value={form.note} onChange={event => setForm({ ...form, note: event.target.value })} /></label>
+    <label>下次计划<textarea className="pd-input" maxLength={500} rows={2} value={form.nextPlan} onChange={event => setForm({ ...form, nextPlan: event.target.value })} /></label>
+    <label>下次跟进日期<input className="pd-input" type="date" value={form.nextFollowUpDate} onChange={event => setForm({ ...form, nextFollowUpDate: event.target.value })} /></label>
+  </Editor>;
+}
+
 export function FollowUpReminders({ view }: { view: (row: Reminder) => void }) {
-  const reminders = useAsync(() => directory.reminders());
+  const [days, setDays] = useState(30);
+  const buckets = { OVERDUE: '逾期', TODAY: '今日', UPCOMING: '未来 ' + days + ' 天' };
+  const reminders = useAsync(() => directory.reminders(new Date(), days), [days]);
   const [bucket, select] = useState<Reminder['bucket'] | ''>('');
   const [page, setPage] = useState(1);
   return <section className="pd-card">
     <div className="pd-card-head"><h3 className="pd-sub">客户跟进提醒</h3>
-      <button className="pd-btn" onClick={() => { setPage(1); reminders.reload(); }}>刷新提醒</button>
+      <div className="pd-actions">
+        <select className="pd-select" aria-label="提醒范围" value={days} onChange={event => { setPage(1); setDays(Number(event.target.value)); }}>
+          {[7, 30, 90].map(n => <option key={n} value={n}>未来 {n} 天</option>)}
+        </select>
+        <button className="pd-btn" onClick={() => { setPage(1); reminders.reload(); }}>刷新提醒</button>
+      </div>
     </div>
     <Loaded result={reminders}>{rows => {
       const items = bucket ? rows.filter(row => row.bucket === bucket) : rows;
       return <>
         <div className="pd-reminder-counts" role="group" aria-label="按跟进日期筛选">
-          {(['', 'OVERDUE', 'TODAY', 'UPCOMING'] as const).map(key =>
+          {(['', 'OVERDUE', 'TODAY', 'UPCOMING'] as const).filter(key => key !== 'OVERDUE' || rows.some(r => r.bucket === key) || bucket === key).map(key =>
             <button key={key} type="button" aria-pressed={key === bucket} onClick={() => { select(key); setPage(1); }}>
               {key ? buckets[key] : '全部提醒'}<b>{key ? rows.filter(row => row.bucket === key).length : rows.length}</b>
             </button>)}

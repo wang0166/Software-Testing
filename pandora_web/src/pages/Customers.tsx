@@ -9,7 +9,7 @@ import { Facts, FiltersBar, Loaded, Records, Switch, useRecords } from './Direct
 import { Assignment, Contacts, CustomerEditor, masked } from './CustomerEditors';
 import { Orders } from './MallManagement';
 import { CustomerBenefits, MemberBenefits } from './MemberBenefits';
-import { CustomerFilters, FollowUpReminders, memberStatuses } from './CustomerFollowUp';
+import { CustomerFilters, FollowUpForm, FollowUpReminders, memberStatuses } from './CustomerFollowUp';
 import { AuditList } from './CustomerAudits';
 
 const tabs = { profile: '基本资料', contacts: '联系人', orders: '商城订单', ticket: '演出年卡', benefits: '会员权益', follow: '跟进记录', activities: '业务进度', owners: '负责人变更历史', audit: '操作历史' };
@@ -72,13 +72,13 @@ function CustomerDirectory() {
         <small>{item.lastFollowUpAt ? item.lastFollowUpAt.slice(0, 10) : item.lastFollowUpAt === undefined ? '未返回跟进日期' : '暂无跟进'}</small></div>,
       <button className="pd-btn text" onClick={() => setCurrent(item)}>查看档案</button>,
     ]} />
-    {current && <Profile key={current.id} item={current} close={() => setCurrent(undefined)} open={setEditor} />}
+    {current && <Profile key={current.id} item={current} close={() => setCurrent(undefined)} open={setEditor} refresh={result.reload} />}
     {(editor === 'new' || editor === 'edit') ? <CustomerEditor current={editor === 'new' ? undefined : current} close={close} saved={saved} />
       : editor && current && <Assignment current={current} type={editor} close={close} saved={saved} />}
   </section>;
 }
 
-function Profile({ item, open, close }: { item: Customer; open: (type: 'edit' | 'OWNER' | LinkType) => void; close: () => void }) {
+function Profile({ item, open, close, refresh }: { item: Customer; open: (type: 'edit' | 'OWNER' | LinkType) => void; close: () => void; refresh: () => void }) {
   const [tab, setTab] = useState('profile');
   return <Modal title={item.name + ' · 客户档案'} onClose={close}>
     <Switch title="客户档案" labels={tabs} active={tab} change={setTab} />
@@ -101,7 +101,7 @@ function Profile({ item, open, close }: { item: Customer; open: (type: 'edit' | 
     {tab === 'benefits' && <CustomerBenefits customer={item} />}
     {tab === 'owners' && <AuditList customerId={item.id} customerName={item.name} ownersOnly />}
     {tab === 'activities' && <Activities id={item.id} />}
-    {tab === 'follow' && <FollowUps id={item.id} />}
+    {tab === 'follow' && <FollowUps id={item.id} refresh={refresh} />}
     {tab === 'audit' && <AuditList customerId={item.id} customerName={item.name} />}
   </Modal>;
 }
@@ -126,9 +126,15 @@ function Ticket({ item }: { item: Customer }) {
   </>;
 }
 
-function FollowUps({ id }: { id: string }) {
+function FollowUps({ id, refresh }: { id: string; refresh?: () => void }) {
   const result = useRecords((filters, page) => directory.followUps(id, filters.keyword ?? '', page));
+  const [adding, setAdding] = useState(false);
+  const toast = useToast();
   return <>
+    {refresh && <button className="pd-btn" type="button" onClick={() => setAdding(true)}>新增跟进</button>}
+    {adding && <FollowUpForm id={id} close={() => setAdding(false)} saved={() => {
+      setAdding(false); result.setPage(1); result.reload(); refresh?.(); toast.push('ok', '跟进已保存');
+    }} />}
     <FiltersBar search={result.search} placeholder="主题、日期、内容或记录人" />
     <Records result={result} headers={['日期 / 记录人', '跟进内容', '状态 / 下次计划']} empty="暂无跟进记录" row={row => [
       <div className="pd-member-copy"><b>{row.date}</b><small>{row.ownerName}</small></div>,

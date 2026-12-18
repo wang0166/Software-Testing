@@ -30,7 +30,7 @@ test('业务接口尚未部署或拒绝访问，页面客户端保留真实失�
   globalThis.fetch = async () => reply(null, 404);
   await assert.rejects(directory.benefits('5'), /接口尚未部署/);
   globalThis.fetch = async () => reply(null, 403);
-  await assert.rejects(crm.revenue('2026-12'), error => error.httpStatus === 403);
+  await assert.rejects(crm.revenue('2026-12'), error => error.httpStatus === 403 && /无权访问/.test(error.message));
 });
 
 test('Excel 按 multipart 上传且保留鉴权，提交只认同一批次的服务端回执', async () => {
@@ -58,6 +58,41 @@ test('Excel 按 multipart 上传且保留鉴权，提交只认同一批次的服
 const customer = { id: 5, name: '客户甲', category: 'COMPANY', business: '商城', memberTier: '企业客户',
   linkedMallMemberId: 'M1', linkedTicketCardId: null, maskedContact: '138****0000', ownerId: 7, ownerName: '员工甲', remark: '' };
 const list = items => reply({ items, total: items.length, page: 1, size: 20 });
+
+test('Web 跟进带来源和计划，拒绝跨客户回执，按选择的天数请求提醒', async () => {
+  const form = { title: '回访', date: '2026-12-18', note: '已联系', nextPlan: '复访', nextFollowUpDate: '2026-12-20' };
+  let customerId = 5;
+  globalThis.fetch = async (path, init) => {
+    assert.equal(init.headers['X-Client-Source'], 'WEB');
+    assert.equal(path, '/api/crm/activities');
+    assert.equal(init.method, 'POST');
+    assert.deepEqual(JSON.parse(init.body), { ...form, customerId: '5', kind: 'FOLLOW_UP' });
+    return reply({ ...form, customerId, kind: 'FOLLOW_UP', id: 3 });
+  };
+  assert.equal((await directory.createFollowUp('5', form)).nextPlan, '复访');
+  customerId = 6;
+  await assert.rejects(directory.createFollowUp('5', form), /归属/);
+  globalThis.fetch = async path => {
+    assert.equal(path, '/api/crm/follow-ups/reminders?scope=authorized&days=90');
+    return reply({ items: [] });
+  };
+  assert.deepEqual(await directory.reminders(new Date(), 90), []);
+});
+
+test('拒绝商城关联状态、客户审计操作人与请求不符的结果', async () => {
+  globalThis.fetch = async () => list([{ memberId: 'M1', memberName: '甲', customerId: null }]);
+  await assert.rejects(directory.members({ linked: 'true' }, 1), /关联状态/);
+  globalThis.fetch = async () => list([{ id: 8, orderNumber: 'A', status: 'PAID', orderedAt: '2026-12-18', productSummary: '商品', amountFen: 0, customerId: 5 }]);
+  await assert.rejects(directory.orders({ linked: 'false' }, 1), /关联状态/);
+  globalThis.fetch = async () => list([{ customerId: 5, customerName: '甲', operatorName: '乙', action: '编辑', createdAt: '2026-12-18', source: 'WEB' }]);
+  await assert.rejects(directory.audits({ operator: '丙' }, 1), /操作人/);
+});
+
+test('Excel 候选兼容新版客户分类和缺少联系方式的客户', async () => {
+  globalThis.fetch = async () => list([{ id: 5, name: '甲', label: null, detail: 'COMPANY' }]);
+  const candidates = await crm.importCandidates('1', '2', '', 1);
+  assert.equal(candidates.items[0].label, '企业');
+});
 
 test('客户分页拒绝忽略等级的旧响应，编辑保留已核验关联且不提交敏感代码', async () => {
   globalThis.fetch = async path => {

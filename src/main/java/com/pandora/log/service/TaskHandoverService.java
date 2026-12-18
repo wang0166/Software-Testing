@@ -30,7 +30,7 @@ public class TaskHandoverService {
             "t.id AS task_id,t.name AS task_name,t.details AS task_details,a.execution_status,h.status," +
             "t.task_type,t.urgency,COALESCE(latest.note,'') AS progress_note," +
             "COALESCE(latest.progress_percent,CASE WHEN a.execution_status='COMPLETED' THEN 100 ELSE 0 END) AS progress_percent," +
-            "COALESCE(h.deadline,t.deadline) AS deadline,h.completed_at,h.note,h.new_assignee_id," +
+            "COALESCE(h.deadline,a.deadline,t.deadline) AS deadline,h.completed_at,h.note,h.new_assignee_id," +
             "fresh.real_name AS new_assignee_name,h.new_assignment_id " +
             "FROM task_handovers h JOIN task_assignments a ON a.id=h.original_assignment_id " +
             "JOIN tasks t ON t.id=a.task_id JOIN users old ON old.id=h.original_user_id " +
@@ -128,12 +128,14 @@ public class TaskHandoverService {
         if (!Boolean.TRUE.equals(eligible)) {
             throw new BusinessException(ErrorCode.HANDOVER_ASSIGNEE_CONFLICT);
         }
+        // 只写新接收人的独立截止时间：未指定时继承原接收记录的有效截止时间，父任务及其他接收人保持不变。
+        LocalDateTime effectiveDeadline = deadline != null ? deadline : row.deadline();
         Long assignmentId;
         try {
             assignmentId = jdbc.queryForObject(
-                    "INSERT INTO task_assignments(task_id,assignee_id,execution_status,review_status) " +
-                            "VALUES (?,?,?,'NONE') RETURNING id",
-                    Long.class, row.taskId(), request.newAssigneeId(), row.executionStatus());
+                    "INSERT INTO task_assignments(task_id,assignee_id,execution_status,review_status,deadline) " +
+                            "VALUES (?,?,?,'NONE',?) RETURNING id",
+                    Long.class, row.taskId(), request.newAssigneeId(), row.executionStatus(), effectiveDeadline);
         } catch (DataIntegrityViolationException exception) {
             throw new BusinessException(ErrorCode.HANDOVER_ASSIGNEE_CONFLICT);
         }
@@ -145,13 +147,10 @@ public class TaskHandoverService {
         if (progressNote.length() > 1000) progressNote = progressNote.substring(0, 1000);
         jdbc.update("INSERT INTO task_progress_updates(assignment_id,author_id,execution_status,progress_percent,note) " +
                 "VALUES (?,?,?,?,?)", assignmentId, user.id(), row.executionStatus(), progress, progressNote);
-        if (deadline != null) {
-            jdbc.update("UPDATE tasks SET deadline=?,updated_at=now() WHERE id=?",deadline,row.taskId());
-        }
         int changed = jdbc.update("UPDATE task_handovers SET status='COMPLETED',new_assignee_id=?," +
                 "new_assignment_id=?,note=?,deadline=?,completed_by=?,completed_at=now() " +
                 "WHERE id=? AND status='PENDING'", request.newAssigneeId(), assignmentId,
-                request.note().trim(), deadline, user.id(), handoverId);
+                request.note().trim(), effectiveDeadline, user.id(), handoverId);
         if (changed != 1) throw new BusinessException(ErrorCode.HANDOVER_ALREADY_COMPLETED);
         audit.success("确认任务交接", "TASK_HANDOVER", handoverId, AuditTrail.USER,
                 "任务已交接给新的在职负责人", List.of());
@@ -167,7 +166,8 @@ public class TaskHandoverService {
         String suffix = lock ? " FOR UPDATE OF h" : "";
         List<HandoverRow> rows = jdbc.query(
                 "SELECT h.id,h.original_user_id,h.original_assignment_id,h.status,t.id AS task_id,t.start_date," +
-                        "a.execution_status,COALESCE(latest.progress_percent," +
+                        "a.execution_status,COALESCE(a.deadline,t.deadline) AS deadline," +
+                        "COALESCE(latest.progress_percent," +
                         "CASE WHEN a.execution_status='COMPLETED' THEN 100 ELSE 0 END) AS progress_percent," +
                         "COALESCE(latest.note,'') AS progress_note,old.department_id,old.team_id " +
                         "FROM task_handovers h JOIN task_assignments a ON a.id=h.original_assignment_id " +
@@ -179,6 +179,7 @@ public class TaskHandoverService {
                         rs.getLong("original_assignment_id"), rs.getString("status"), rs.getLong("task_id"),
                         rs.getString("execution_status"), rs.getInt("progress_percent"),
                         rs.getString("progress_note"), rs.getObject("start_date", LocalDateTime.class),
+                        rs.getObject("deadline", LocalDateTime.class),
                         nullableLong(rs, "department_id"),
                         nullableLong(rs, "team_id")), args.toArray());
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.TASK_ACCESS_DENIED);
@@ -253,7 +254,7 @@ public class TaskHandoverService {
     }
     private record HandoverRow(Long id, Long originalUserId, Long originalAssignmentId, String status,
             Long taskId, String executionStatus, int progressPercent, String progressNote,
-            LocalDateTime startDate,
+            LocalDateTime startDate, LocalDateTime deadline,
             Long departmentId, Long teamId) {
     }
 }

@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Login, Layout, NotFound } from './pages/Login';
 import { Users } from './pages/Users';
 import { Org } from './pages/Pages';
@@ -8,6 +8,11 @@ import { Customers } from './pages/Customers';
 import { Finance } from './pages/Finance';
 import { MallManagement, LegacyImport } from './pages/MallManagement';
 import './crm.css';
+
+function LegacyCustomers() {
+  const { search, hash } = useLocation();
+  return <Navigate replace to={{ pathname: '/customers', search, hash }} />;
+}
 
 export default function App() {
   return (
@@ -22,6 +27,7 @@ export default function App() {
         <Route path="/finance" element={<Layout><Finance /></Layout>} />
         <Route path="/offline-finance" element={<Navigate replace to="/finance" />} />
         <Route path="/customers" element={<Layout><Customers /></Layout>} />
+        <Route path="/crm/customers" element={<LegacyCustomers />} />
         <Route path="/customer-audits" element={<Navigate replace to="/audits?tab=customers" />} />
         <Route path="/mall" element={<Layout><MallManagement /></Layout>} />
         <Route path="/mall-imports" element={<LegacyImport />} />
