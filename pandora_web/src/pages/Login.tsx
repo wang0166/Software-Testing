@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useNavigate, NavLink, useLocation, Navigate, matchPath } from 'react-router-dom';
+import { useNavigate, NavLink, useLocation, Navigate } from 'react-router-dom';
 import { api } from '../api/client';
-import { CRM_ACCESS } from '../api/crm';
-import { CONTRACT_ACCESS } from '../api/contracts';
 import { DEVELOPMENT_TOOLS, isMock, setMockMode } from '../api/http';
 import { useToast } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
@@ -23,7 +21,8 @@ export function Login() {
       setMockMode(demo);
       await api.login(name, password);
       if (remember) localStorage.setItem('pandora-remember', name.trim()); else localStorage.removeItem('pandora-remember');
-      setPassword(''); nav('/users');
+      setPassword('');
+      nav('/users', { replace: true });
     } catch (error) { setErr(error instanceof Error ? error.message : '登录失败'); }
     finally { setBusy(false); }
   };
@@ -44,19 +43,18 @@ const navigation = [
   { to: '/users', label: '用户管理', icon: 'users' },
   { to: '/org', label: '组织管理', icon: 'org' },
   { to: '/matters', label: '事件纪', icon: 'matters' },
+  { to: '/customers', label: '客户管理', icon: 'customers' },
+  { to: '/mall', label: '商城管理', icon: 'mall' },
+  { to: '/finance', label: '营收概览', icon: 'receipt' },
   { to: '/audits', label: '操作记录', icon: 'audit' },
-  { to: '/service-approvals', label: '客户服务审批', icon: 'review', access: CRM_ACCESS.services },
-  { to: '/offline-finance', label: '线下订单与财务', icon: 'receipt', access: CRM_ACCESS.finance },
-  { to: '/mall-imports', label: '商城订单导入', icon: 'upload', access: CRM_ACCESS.imports },
-  { to: '/contract-reviews', label: '劳动合同审核', icon: 'review', access: CONTRACT_ACCESS.queue },
 ] as const;
 
-export function Layout({ children, access }: { children: React.ReactNode; access?: readonly string[] }) {
+export function Layout({ children }: { children: React.ReactNode }) {
   const nav = useNavigate();
   const loc = useLocation();
   const user = api.currentUser();
   const toast = useToast();
-  const session = useAsync(() => api.me());
+  const session = useAsync(async () => user ? api.me() : null, [!!user]);
   useEffect(() => {
     const expired = () => nav('/login', { replace: true });
     window.addEventListener('pandora-session-expired', expired);
@@ -67,13 +65,10 @@ export function Layout({ children, access }: { children: React.ReactNode; access
   if (session.loading) return <div className="pd-session-state">正在核对登录状态…</div>;
   if (session.error) return <div className="pd-session-state" role="alert"><p>{session.error}</p><button className="pd-btn" onClick={session.reload}>重试</button><button className="pd-btn" onClick={() => nav('/login')}>重新登录</button></div>;
   if (session.data?.role !== 'ADMIN') return <Navigate to="/login" replace />;
-  const hasAccess = (permissions: readonly string[]) => permissions.some(permission => session.data?.permissions?.includes(permission));
-  const visibleNavigation = navigation.filter(item => !('access' in item) || hasAccess(item.access));
-  const currentLabel = navigation.find(item => item.to === loc.pathname)?.label ??
-    (matchPath('/users/:employeeId/contracts', loc.pathname) ? '员工合同材料' : '');
+  const currentLabel = navigation.find(item => item.to === loc.pathname)?.label ?? '';
   return <div className="pd-layout">
     <aside className="pd-side"><div className="pd-brand"><span className="mark">P</span><span><b>潘多拉</b><small>管理工作台</small></span></div>
-      <p className="pd-nav-label">工作空间</p><nav className="pd-nav" aria-label="主导航">{visibleNavigation.map(item => <NavLink end key={item.to} to={item.to} className={({ isActive }) => isActive ? 'active' : ''}><Icon name={item.icon} /><span>{item.label}</span></NavLink>)}</nav>
+      <p className="pd-nav-label">工作空间</p><nav className="pd-nav" aria-label="主导航">{navigation.map(item => <NavLink end key={item.to} to={item.to} className={({ isActive }) => isActive ? 'active' : ''}><Icon name={item.icon} /><span>{item.label}</span></NavLink>)}</nav>
       <div className="pd-side-foot"><div className="pd-account"><span className="pd-avatar">管</span><span><b>{user}</b><small>系统管理员</small></span></div><button className="pd-btn pd-logout" onClick={async () => {
         try { await api.logout(); } catch { toast.push('info', '本地登录已退出，服务端注销未确认'); }
         finally { nav('/login', { replace: true }); }
@@ -81,7 +76,9 @@ export function Layout({ children, access }: { children: React.ReactNode; access
     </aside>
     <main className="pd-main"><div className="pd-workspace-header"><span>工作空间 <span className="pd-breadcrumb-divider">/</span> {currentLabel}</span><span className={'pd-environment ' + (isMock() ? 'demo' : '')}>{isMock() ? '演示环境' : '标准模式'}</span></div>
       {isMock() && <div className="pd-mode-banner" role="status"><span className="pd-mode-dot" />当前为演示预览，所有操作不会写入服务器。</div>}
-      <div className="pd-page">{access && !hasAccess(access) ? <div className="pd-card" role="alert">当前账号没有此业务权限，请联系管理员授权。</div> : children}</div>
+      <div className="pd-page">
+        {children}
+      </div>
     </main>
   </div>;
 }

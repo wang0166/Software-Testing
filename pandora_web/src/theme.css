@@ -288,7 +288,6 @@ input[type=checkbox] { accent-color: var(--brand); }
 .pd-input[aria-invalid=true], .pd-select[aria-invalid=true] { border-color: #c83d3d; }
 .pd-password-actions { margin: 12px 0 6px; }
 .pd-identity-value { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
-.pd-audit-quick-types { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 6px; }
 .pd-audit-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 16px; margin: 20px 0 4px; }
 .pd-audit-filters > label { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-size: 14px; color: #465d7c; }
 .pd-audit-filters > .pd-actions { grid-column: 1 / -1; }

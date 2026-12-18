@@ -1,38 +1,12 @@
-import { ApiError, isMock, request, requestFile, requestPage } from './http';
+import { ApiError, isMock, request, requestPage } from './http';
 
-export const CRM_ACCESS = {
-  services: ['crm:service:review'],
-  finance: ['crm:offline-order:review', 'crm:revenue:read'],
-  imports: ['crm:mall-import:write'],
-} as const;
+export { get, post, pageOf, itemPath, idValue, isObject, isLabel, isCount };
 
-export const SERVICE_TYPES = {
-  BENEFIT_CONFIG: '权益补发',
-  REDEMPTION_REVERSAL: '核销纠错',
-  TICKET_RENEWAL: '年卡续期',
-} as const;
-export const REVIEW_STATUSES = { PENDING: '待审核', APPROVED: '已通过', REJECTED: '已驳回' } as const;
 export const IMPORT_ROW_STATUSES = { READY: '可导入', DUPLICATE: '重复订单', INVALID: '数据异常', UNMATCHED: '待关联', IMPORTED: '已导入' } as const;
 export const CRM_PAGE_SIZE = 20;
 export const IMPORT_FILE_LIMIT_MB = 15;
-export const REVIEW_NOTE_LIMIT = 200;
 
-export type ReviewKind = 'service' | 'order';
-export type ReviewType = keyof typeof SERVICE_TYPES;
-export type ReviewStatus = keyof typeof REVIEW_STATUSES;
-export type ReviewDecision = 'APPROVE' | 'REJECT';
 export type ImportRowStatus = keyof typeof IMPORT_ROW_STATUSES;
-type ReviewFilter = { page: number; keyword?: string; status?: ReviewStatus | ''; type?: ReviewType | '' };
-
-export interface ReviewRow {
-  id: string; title: string; customerName: string; submitterName: string; submittedAt: string;
-  status: ReviewStatus; type: ReviewType | null; amountFen: number | null; orderNumber: string | null;
-}
-export interface ReviewDetail extends ReviewRow {
-  version: number; reason: string; targetId?: string; targetSummary: string;
-  history: { action: string; operatorName: string; at: string; note: string; source?: string }[];
-  attachments: { id: string; fileName: string }[];
-}
 export interface RevenueSummary { month: string; totalAmountFen: number; orderCount: number; byBusinessFen: Record<string, number> }
 export interface ImportBatch {
   id: string; fileName: string; status: 'PREVIEW' | 'COMMITTED'; version: number;
@@ -40,10 +14,10 @@ export interface ImportBatch {
 }
 export interface ImportRow {
   id: string; rowNumber: number; orderNumber: string; memberName: string; customerName: string | null;
+  customerId: string; matchType: string; matchReasons: string[];
   paidAmountFen: number | null; status: ImportRowStatus; message: string;
 }
 
-const reviewPaths = { service: '/crm/service-requests', order: '/crm/offline-orders' };
 const importPath = '/crm/mall-imports';
 const REVENUE_MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -100,39 +74,6 @@ async function pageOf<T>(path: string, query: URLSearchParams, page: number, map
   }
   return { ...data, items: data.items.map(map) };
 }
-function reviewRow(value: unknown, kind: ReviewKind): ReviewRow {
-  if (!isObject(value) || !isLabel(value.title) || !isLabel(value.customerName) || !isLabel(value.submitterName) ||
-      !isLabel(value.submittedAt) || !hasKey(REVIEW_STATUSES, value.status)) throw new Error('审核记录字段不完整');
-  const id = idValue(value.id);
-  if (!id) throw new Error('审核记录编号无效');
-  if (kind === 'order') {
-    if (!isLabel(value.orderNumber) || !isCount(value.amountFen)) throw new Error('线下订单缺少有效订单编号或金额');
-    return { id, title: value.title, customerName: value.customerName, submitterName: value.submitterName,
-      submittedAt: value.submittedAt, status: value.status, type: null, amountFen: value.amountFen, orderNumber: value.orderNumber };
-  }
-  if (!hasKey(SERVICE_TYPES, value.type)) throw new Error('客户服务申请类型无效');
-  return { id, title: value.title, customerName: value.customerName, submitterName: value.submitterName,
-    submittedAt: value.submittedAt, status: value.status, type: value.type, amountFen: null, orderNumber: null };
-}
-function reviewDetail(value: unknown, kind: ReviewKind, id: string): ReviewDetail {
-  const item = reviewRow(value, kind);
-  if (!isObject(value) || item.id !== id || !isCount(value.version) || !isLabel(value.targetSummary) ||
-      typeof value.reason !== 'string' || !Array.isArray(value.history) || !Array.isArray(value.attachments)) throw new Error('审核详情与当前记录不一致或资料不完整');
-  const history = value.history.map(entry => {
-    if (!isObject(entry) || !isLabel(entry.action) || !isLabel(entry.operatorName) || !isLabel(entry.at) ||
-        typeof entry.note !== 'string') throw new Error('审核记录格式不完整');
-    return { action: entry.action, operatorName: entry.operatorName, at: entry.at, note: entry.note,
-      source: isLabel(entry.source) ? entry.source : undefined };
-  });
-  const attachments = value.attachments.map(entry => {
-    if (!isObject(entry) || !isLabel(entry.fileName)) throw new Error('附件资料不完整');
-    const attachmentId = idValue(entry.id);
-    if (!attachmentId) throw new Error('附件编号无效');
-    return { id: attachmentId, fileName: entry.fileName };
-  });
-  return { ...item, version: value.version, targetId: typeof value.targetId === 'string' ? value.targetId : undefined,
-    targetSummary: value.targetSummary, reason: value.reason, history, attachments };
-}
 function importBatch(value: unknown, id?: string): ImportBatch {
   const invalid = '导入批次的编号、状态或统计数据不完整，请重新核对';
   if (!isObject(value) || !isLabel(value.fileName) || (value.status !== 'PREVIEW' && value.status !== 'COMMITTED') ||
@@ -144,6 +85,11 @@ function importBatch(value: unknown, id?: string): ImportBatch {
   return { id: batchId, fileName: value.fileName, status: value.status, version: value.version,
     total: value.total, ready: value.ready, duplicate: value.duplicate, invalid: value.invalid, unmatched: value.unmatched, imported: value.imported };
 }
+function matchReasons(value: unknown): string[] {
+  if (value == null) return [];
+  if (!Array.isArray(value) || !value.every(isLabel)) throw new Error('匹配依据格式错误');
+  return value;
+}
 function importRow(value: unknown): ImportRow {
   if (!isObject(value) || !isCount(value.rowNumber) || value.rowNumber < 2 || typeof value.orderNumber !== 'string' ||
       typeof value.memberName !== 'string' || !hasKey(IMPORT_ROW_STATUSES, value.status) || typeof value.message !== 'string' ||
@@ -152,49 +98,26 @@ function importRow(value: unknown): ImportRow {
   }
   const id = idValue(value.id);
   if (!id) throw new Error('导入行编号无效');
-  if (['READY', 'IMPORTED'].includes(value.status) && (!isLabel(value.orderNumber) || value.paidAmountFen === null || value.customerName === null)) {
+  if (['READY', 'IMPORTED'].includes(value.status) && (!isLabel(value.orderNumber) || value.paidAmountFen === null || value.customerName === null || !idValue(value.customerId))) {
     throw new Error('可导入行缺少订单、实付金额或客户归属');
   }
   return { id, rowNumber: value.rowNumber, orderNumber: value.orderNumber, memberName: value.memberName,
-    customerName: value.customerName, paidAmountFen: value.paidAmountFen, status: value.status, message: value.message };
+    customerId: idValue(value.customerId), matchType: isLabel(value.matchType) ? value.matchType : '',
+    matchReasons: matchReasons(value.matchReasons), customerName: value.customerName, paidAmountFen: value.paidAmountFen, status: value.status, message: value.message };
 }
 
 export const crm = {
-  async reviewList(kind: ReviewKind, filter: ReviewFilter) {
-    const query = new URLSearchParams();
-    if (filter.status) query.set('status', filter.status);
-    if (filter.keyword?.trim()) query.set('keyword', filter.keyword.trim());
-    if (kind === 'service' && filter.type) query.set('type', filter.type);
-    return pageOf(reviewPaths[kind], query, filter.page, value => {
-      const row = reviewRow(value, kind);
-      if ((filter.status && row.status !== filter.status) || (kind === 'service' && filter.type && row.type !== filter.type)) {
-        throw new Error('审核结果与筛选条件不一致，请核对后端筛选');
-      }
-      return row;
-    });
-  },
-  async reviewDetail(kind: ReviewKind, id: string) {
-    return reviewDetail(await get(itemPath(reviewPaths[kind], id)), kind, id);
-  },
-  async review(kind: ReviewKind, id: string, version: number, decision: ReviewDecision, note: string,
-    details: { quantity?: number; benefitName?: string; validUntil?: string } = {}) {
-    const reason = note.trim();
-    if (decision === 'REJECT' && !reason) throw new Error('请填写驳回理由');
-    if (reason.length > REVIEW_NOTE_LIMIT) throw new Error('审核意见最多 200 字');
-    const result = await post<unknown>(itemPath(reviewPaths[kind], id) + '/review', { version, decision, reason, ...details });
-    if (!isObject(result) || idValue(result.id) !== id || result.status !== (decision === 'APPROVE' ? 'APPROVED' : 'REJECTED') ||
-        !isCount(result.version) || result.version <= version) throw new Error('审批结果未能确认，请刷新详情后核对');
-  },
-  reviewAttachment(kind: ReviewKind, id: string, attachmentId: string) {
-    const path = itemPath(itemPath(reviewPaths[kind], id) + '/attachments', attachmentId) + '/content';
-    return business(() => requestFile(path));
-  },
   async revenue(month: string): Promise<RevenueSummary> {
     if (!REVENUE_MONTH.test(month)) throw new Error('请选择有效月份');
     const data = await get('/crm/revenue/summary?' + new URLSearchParams({ month }));
     if (!isObject(data) || data.month !== month || !isInteger(data.totalAmountFen) || !isCount(data.orderCount) ||
         !isObject(data.byBusinessFen) || !Object.values(data.byBusinessFen).every(isInteger)) throw new Error('服务器未返回所选月份的完整营收数据');
     return { month, totalAmountFen: data.totalAmountFen, orderCount: data.orderCount, byBusinessFen: data.byBusinessFen as Record<string, number> };
+  },
+  batches(keyword: string, page: number) {
+    const params = new URLSearchParams();
+    if (keyword.trim()) params.set('keyword', keyword.trim());
+    return pageOf(importPath, params, page, value => importBatch(value));
   },
   async previewImport(file: File) {
     if (!/\.xlsx$/i.test(file.name) || file.size === 0 || file.size > IMPORT_FILE_LIMIT_MB * 1024 ** 2) {
@@ -222,13 +145,20 @@ export const crm = {
     const query = new URLSearchParams({ keyword: keyword.trim() });
     return pageOf(itemPath(itemPath(importPath, id) + '/rows', rowId) + '/candidates', query, page, value => {
       if (!isObject(value) || !idValue(value.id) || !isLabel(value.name) || typeof value.label !== 'string') throw new Error('客户候选资料不完整');
-      return { id: idValue(value.id), name: value.name, label: value.label };
+      return { id: idValue(value.id), name: value.name, label: value.label, matchReasons: matchReasons(value.matchReasons) };
     });
   },
   async linkImportRow(batch: ImportBatch, rowId: string, customerId: string) {
+    if (batch.status !== 'PREVIEW' || !batch.unmatched || !idValue(customerId)) throw new Error('批次或关联客户无效');
     const path = itemPath(itemPath(importPath, batch.id) + '/rows', rowId) + '/customer';
-    const data = importBatch(await post(path, { customerId, version: batch.version }, 'PUT'), batch.id);
-    if (data.status !== 'PREVIEW' || data.version <= batch.version) throw new Error('关联结果未能确认，请刷新批次');
+    const response = await post<unknown>(path, { customerId, version: batch.version }, 'PUT');
+    const data = importBatch(response, batch.id);
+    const linked = isObject(response) ? response.linkedRow : null;
+    if (data.status !== 'PREVIEW' || data.version <= batch.version || data.total !== batch.total ||
+        data.unmatched !== batch.unmatched - 1 || data.ready !== batch.ready + 1 ||
+        !isObject(linked) || idValue(linked.id) !== rowId || idValue(linked.customerId) !== customerId || linked.status !== 'READY') {
+      throw new Error('无法确认当前行的客户关联，请刷新批次核对');
+    }
     return data;
   },
   async commitImport(batch: ImportBatch) {

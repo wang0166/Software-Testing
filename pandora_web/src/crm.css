@@ -24,7 +24,6 @@
 .pd-scroll-x .pd-crm-table { min-width: 570px; }
 .pd-scroll-x .pd-crm-compact-table { min-width: 280px; }
 .pd-crm-table td { vertical-align: top; }
-.pd-crm-row-action { display: block; padding-inline: 0; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .pd-crm-table td > .pd-hint { display: block; }
 .pd-crm-status {
   display: inline-block;
@@ -36,9 +35,6 @@
 }
 .pd-crm-status.approved { color: #185d43; background: #e8f7ef; }
 .pd-crm-status.rejected { color: #992f38; background: #fdeff0; }
-.pd-crm-status.waiting-upload { color: var(--sub); background: #f0f3f8; }
-.pd-contract-preview { display: block; max-width: 100%; height: auto; margin-top: 12px; border: 1px solid var(--line); }
-.pd-crm-detail-section { margin-top: 18px; }
 .pd-crm-history { list-style: none; margin: 8px 0 0; padding: 0; }
 .pd-crm-history li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .pd-crm-history li p { margin: 4px 0; white-space: pre-wrap; }
@@ -73,4 +69,62 @@
   .pd-crm-filters label, .pd-crm-preview-bar label { width: 100%; }
   .pd-crm-filters label:first-child { flex: auto; }
   .pd-crm-preview-bar > button { width: 100%; }
+}
+.pd-side { overflow-y: auto; }
+.pd-crm-page .pd-hero { flex-wrap: wrap; }
+.pd-crm-page .pd-hero > div { flex: 1 1 270px; }
+.pd-crm-filters input { min-width: 0; width: 100%; }
+.pd-directory-table td, .pd-directory-table .pd-member-copy, .pd-modal-head > span {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.pd-directory-table td:last-child .pd-btn { white-space: nowrap; }
+.pd-directory-table .pd-member-copy { min-width: 92px; }
+.pd-editor-fields { display: grid; gap: 16px; min-width: 0; border: 0; margin: 0; padding: 0; overflow-wrap: anywhere; }
+.pd-directory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 16px; }
+.pd-directory-choices { display: grid; max-height: 245px; overflow-y: auto; gap: 6px; }
+.pd-directory-choices button {
+  text-align: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  background: #fff;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.pd-directory-choices button:hover { background: #f7f9fc; }
+.pd-directory-choices button[aria-pressed=true] { background: #eaf1ff; border-color: var(--brand); }
+.pd-directory-choices small { color: var(--sub); }
+@media (min-width: 761px) and (max-height: 820px) {
+  .pd-side { padding-block: 16px; }
+  .pd-nav { gap: 3px; }
+  .pd-nav a { padding-block: 7px; min-height: 42px; }
+}
+@media (max-width: 520px) {
+  .pd-nav a { gap: 6px; padding-inline: 6px; font-size: 14px; }
+  .pd-crm-switch { gap: 6px; }
+  .pd-crm-switch .pd-btn { font-size: 14px; padding-inline: 9px; }
+}
+.pd-entitlement { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 0; }
+.pd-entitlement > div { flex: 1 1 200px; min-width: 0; }
+.pd-entitlement p { color: var(--sub); }
+.pd-reminder-counts { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0,1fr)); margin-bottom: 18px; }
+.pd-reminder-counts button {
+  text-align: start;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--sub);
+  font-size: 15px;
+  padding: 12px 16px;
+}
+.pd-reminder-counts b { display: block; margin-top: 6px; font-size: 22px; color: var(--ink); }
+.pd-reminder-counts button[aria-pressed=true] { background: #edf3ff; border-color: var(--brand); color: var(--brand-deep); }
+.pd-reminder-counts button:hover { border-color: var(--brand); }
+.pd-filter-error { order: 1; flex-basis: 100%; color: #992f38; font-size: 14px; }
+.pd-crm-filters label { max-width: 100%; }
+.pd-crm-filters .pd-select { max-width: min(100%, 270px); }
+@media (max-width: 650px) {
+  .pd-reminder-counts { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .pd-crm-filters .pd-select { max-width: 100%; }
 }

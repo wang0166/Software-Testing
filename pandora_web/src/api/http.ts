@@ -136,19 +136,6 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   return body.data as T;
 }
 
-export async function requestFile(path: string): Promise<Blob> {
-  const { res, publicAuth } = await send(path, { cache: 'no-store', redirect: 'error' });
-  const contentType = res.headers.get('Content-Type') ?? '';
-  if (!res.ok || !contentType || /json|html/i.test(contentType)) {
-    const body = await parse(res);
-    checkSession(res, publicAuth, body);
-    throw new ApiError(res.status, body?.code ?? res.status, (body?.code ? body.message : '') || '服务器未返回有效附件');
-  }
-  const file = await res.blob();
-  if (!file.size) throw new Error('服务器返回的附件为空');
-  return file;
-}
-
 /** 分页请求：文档规定 data 是 { items, page, size, total } */
 export async function requestPage<T>(path: string, init: RequestInit = {}): Promise<PageData<T>> {
   const d = await request<PageData<T>>(path, init);
