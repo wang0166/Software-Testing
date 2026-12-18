@@ -456,12 +456,21 @@ public class CrmService {
     public PageResult<MallOrderDto> mallOrders(Long customerId, Integer page, Integer size) {
         CustomerDto customer = requireVisibleCustomer(customerId, require("crm:read"));
         PageQuery pq = PageQuery.of(page, size);
+        List<Object> args = new ArrayList<>();
+        // 已确认归属的订单优先；未确认归属时按已核验的商城会员补足。
+        StringBuilder condition = new StringBuilder("o.customer_id=?");
+        args.add(customerId);
         String memberId = customer.linkedMallMemberId();
-        String where = " WHERE (o.customer_id=? OR (? IS NOT NULL AND o.customer_id IS NULL AND o.member_id=?))";
-        Object[] args = {customerId, memberId, memberId};
-        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM crm_mall_orders o" + where, Long.class, args);
-        List<Object> pageArgs = new ArrayList<>(List.of(args));
-        pageArgs.add(pq.size()); pageArgs.add(pq.offset());
+        if (memberId != null && !memberId.isBlank()) {
+            condition.append(" OR (o.customer_id IS NULL AND o.member_id=?)");
+            args.add(memberId);
+        }
+        String where = " WHERE (" + condition + ")";
+        Long total = jdbc.queryForObject("SELECT COUNT(*) FROM crm_mall_orders o" + where,
+                Long.class, args.toArray());
+        List<Object> pageArgs = new ArrayList<>(args);
+        pageArgs.add(pq.size());
+        pageArgs.add(pq.offset());
         List<MallOrderDto> items = jdbc.query("SELECT o.id,o.order_number,o.product_summary,o.amount_fen," +
                         "o.ordered_at,o.status,o.paid_amount_fen,o.payment_status,o.customer_id " +
                         "FROM crm_mall_orders o" + where +
