@@ -88,6 +88,7 @@ async function parse(res: Response): Promise<Envelope<unknown> | null> {
 async function send(path: string, init: RequestInit) {
   // FormData 的边界由浏览器生成。
   const headers: Record<string, string> = { ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+    'X-Client-Source': 'WEB',
     ...(init.headers as Record<string, string> | undefined) };
   const token = getToken();
   const publicAuth = ['/auth/login', '/auth/refresh'].includes(path);

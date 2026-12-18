@@ -15,19 +15,27 @@ import com.pandora.log.common.ApiResponse;
 import com.pandora.log.common.PageResult;
 import com.pandora.log.dto.CrmDtos.ActivityDto;
 import com.pandora.log.dto.CrmDtos.BenefitDto;
+import com.pandora.log.dto.CrmDtos.BenefitRequest;
 import com.pandora.log.dto.CrmDtos.CreateActivityRequest;
 import com.pandora.log.dto.CrmDtos.CreateCustomerRequest;
 import com.pandora.log.dto.CrmDtos.CandidateDto;
+import com.pandora.log.dto.CrmDtos.ContactDto;
+import com.pandora.log.dto.CrmDtos.ContactListDto;
+import com.pandora.log.dto.CrmDtos.ContactRequest;
 import com.pandora.log.dto.CrmDtos.LinkSourceRequest;
 import com.pandora.log.dto.CrmDtos.AssignOwnerRequest;
+import com.pandora.log.dto.CrmDtos.CustomerAuditDto;
 import com.pandora.log.dto.CrmDtos.CustomerDto;
+import com.pandora.log.dto.CrmDtos.DuplicateCheckRequest;
+import com.pandora.log.dto.CrmDtos.DuplicateCheckResult;
+import com.pandora.log.dto.CrmDtos.FollowUpReminderList;
+import com.pandora.log.dto.CrmDtos.OwnerOptionDto;
 import com.pandora.log.dto.CrmDtos.RevenueSummaryDto;
 import com.pandora.log.dto.CrmDtos.MallOrderDto;
 import com.pandora.log.dto.CrmDtos.TicketPassDto;
 import com.pandora.log.dto.CrmDtos.BenefitRedemptionDto;
 import com.pandora.log.dto.CrmDtos.RedeemBenefitRequest;
 import com.pandora.log.dto.CrmDtos.UpdateActivityRequest;
-import com.pandora.log.dto.CrmDtos.AuditEntryDto;
 import com.pandora.log.service.CrmService;
 
 @RestController
@@ -44,9 +52,15 @@ public class CrmController {
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String business,
+            @RequestParam(required = false) String memberTier,
+            @RequestParam(required = false) String ownerId,
+            @RequestParam(required = false) String memberStatus,
+            @RequestParam(required = false) Integer followedWithinDays,
+            @RequestParam(required = false) Boolean withoutFollowUp,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
-        return ApiResponse.success(service.customers(keyword, category, business, page, size));
+        return ApiResponse.success(service.customers(keyword, category, business, memberTier, ownerId,
+                memberStatus, followedWithinDays, withoutFollowUp, page, size));
     }
 
     @PostMapping("/customers")
@@ -54,10 +68,37 @@ public class CrmController {
         return ApiResponse.success(service.createCustomer(request));
     }
 
+    @PostMapping("/customers/duplicate-check")
+    public ApiResponse<DuplicateCheckResult> duplicateCheck(@RequestBody DuplicateCheckRequest request) {
+        return ApiResponse.success(service.duplicateCheck(request));
+    }
+
     @PutMapping("/customers/{customerId}")
     public ApiResponse<CustomerDto> updateCustomer(@PathVariable Long customerId,
             @RequestBody CreateCustomerRequest request) {
         return ApiResponse.success(service.updateCustomer(customerId, request));
+    }
+
+    @GetMapping("/owners")
+    public ApiResponse<List<OwnerOptionDto>> owners(@RequestParam(required = false) Boolean active) {
+        return ApiResponse.success(service.owners(active));
+    }
+
+    @GetMapping("/customers/{customerId}/contacts")
+    public ApiResponse<ContactListDto> contacts(@PathVariable Long customerId) {
+        return ApiResponse.success(service.contacts(customerId));
+    }
+
+    @PostMapping("/customers/{customerId}/contacts")
+    public ApiResponse<ContactDto> createContact(@PathVariable Long customerId,
+            @RequestBody ContactRequest request) {
+        return ApiResponse.success(service.saveContact(customerId, null, request));
+    }
+
+    @PutMapping("/customers/{customerId}/contacts/{contactId}")
+    public ApiResponse<ContactDto> updateContact(@PathVariable Long customerId, @PathVariable Long contactId,
+            @RequestBody ContactRequest request) {
+        return ApiResponse.success(service.saveContact(customerId, contactId, request));
     }
 
     @GetMapping("/customers/{customerId}/candidates")
@@ -101,6 +142,18 @@ public class CrmController {
         return ApiResponse.success(service.benefits(customerId));
     }
 
+    @PostMapping("/customers/{customerId}/benefits")
+    public ApiResponse<BenefitDto> createBenefit(@PathVariable Long customerId,
+            @RequestBody BenefitRequest request) {
+        return ApiResponse.success(service.createBenefit(customerId, request));
+    }
+
+    @PutMapping("/customers/{customerId}/benefits/{benefitId}")
+    public ApiResponse<BenefitDto> updateBenefit(@PathVariable Long customerId, @PathVariable Long benefitId,
+            @RequestBody BenefitRequest request) {
+        return ApiResponse.success(service.updateBenefit(customerId, benefitId, request));
+    }
+
     @PostMapping("/benefits/{benefitId}/redeem")
     public ApiResponse<BenefitDto> redeem(@PathVariable Long benefitId,
             @RequestBody(required = false) RedeemBenefitRequest request) {
@@ -110,6 +163,19 @@ public class CrmController {
     @GetMapping("/customers/{customerId}/activities")
     public ApiResponse<List<ActivityDto>> activities(@PathVariable Long customerId) {
         return ApiResponse.success(service.activities(customerId));
+    }
+
+    @GetMapping("/customers/{customerId}/follow-ups")
+    public ApiResponse<PageResult<ActivityDto>> followUps(@PathVariable Long customerId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.followUps(customerId, keyword, page, size));
+    }
+
+    @GetMapping("/follow-ups/reminders")
+    public ApiResponse<FollowUpReminderList> reminders(@RequestParam(required = false) String scope,
+            @RequestParam(required = false) Integer days) {
+        return ApiResponse.success(service.reminders(scope, days));
     }
 
     @PostMapping("/activities")
@@ -130,9 +196,22 @@ public class CrmController {
     }
 
     @GetMapping("/customers/{customerId}/audit")
-    public ApiResponse<PageResult<AuditEntryDto>> customerAudit(@PathVariable Long customerId,
+    public ApiResponse<PageResult<CustomerAuditDto>> customerAudit(@PathVariable Long customerId,
+            @RequestParam(required = false) String actionGroup,
             @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
-        return ApiResponse.success(service.customerAudit(customerId, page, size));
+        return ApiResponse.success(service.customerAudit(customerId, actionGroup, page, size));
+    }
+
+    @GetMapping("/customer-audits")
+    public ApiResponse<PageResult<CustomerAuditDto>> customerAudits(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String operator,
+            @RequestParam(required = false) String source,
+            @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.customerAudits(keyword, operator, source, from, to, page, size));
     }
 
     @GetMapping("/revenue/summary")
