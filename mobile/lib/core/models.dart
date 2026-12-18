@@ -44,6 +44,7 @@ class UserProfile {
   final int id;
   final String username, name, role;
   final String mbtiType;
+  final String departmentName, teamName;
   final int? departmentId, teamId;
   final List<String> permissions;
   final bool isActive;
@@ -54,6 +55,8 @@ class UserProfile {
       required this.role,
       this.departmentId,
       this.teamId,
+      this.departmentName = '',
+      this.teamName = '',
       this.permissions = const [],
       this.mbtiType = '',
       this.isActive = true});
@@ -69,6 +72,9 @@ class UserProfile {
         departmentId:
             j['departmentId'] == null ? null : intOf(j['departmentId']),
         teamId: j['teamId'] == null ? null : intOf(j['teamId']),
+        departmentName:
+            textOf(j['departmentName'], textOf(mapOf(j['department'])['name'])),
+        teamName: textOf(j['teamName'], textOf(mapOf(j['team'])['name'])),
         permissions:
             listOf(j['permissions']).map((e) => e.toString()).toList());
   }
@@ -79,6 +85,8 @@ class UserProfile {
         'role': role,
         'departmentId': departmentId,
         'teamId': teamId,
+        'departmentName': departmentName,
+        'teamName': teamName,
         'permissions': permissions,
         'mbtiType': mbtiType,
         'active': isActive
