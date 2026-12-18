@@ -69,8 +69,36 @@
 .pd-crm-break { overflow-wrap: anywhere; }
 .pd-crm-candidates label { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; min-height: 44px; }
 .pd-crm-candidates small { display: block; overflow-wrap: anywhere; }
+.pd-crm-tabs { gap: 8px; margin-bottom: 16px; }
+.pd-crm-tabs .pd-btn { min-width: 92px; }
+.pd-crm-check { display: flex; align-items: center; gap: 8px; min-width: auto; }
+.pd-crm-inline-field { display: grid; gap: 5px; color: var(--sub); font-size: 14px; }
+.pd-crm-page .pd-card + .pd-card { margin-top: 16px; }
+.pd-crm-state {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid #8aa0bd;
+  border-radius: 8px;
+  background: #f7f9fc;
+}
+.pd-crm-state b { display: block; color: var(--ink); font-weight: 600; }
+.pd-crm-state p { margin: 4px 0 0; color: var(--sub); }
+.pd-crm-state.permission { border-left-color: #b9803a; background: #fffaf2; }
+.pd-crm-state.missing { border-left-color: #6b7f99; }
+.pd-crm-state.conflict, .pd-crm-state.offline { border-left-color: #ad4a4a; background: #fff7f7; }
+.pd-crm-state-copy { min-width: 0; }
+.pd-crm-detail-head { margin-bottom: 8px; }
+.pd-crm-detail-actions { margin-top: 14px; }
+.pd-crm-changes { margin: 0; padding-left: 16px; color: var(--sub); }
+.pd-crm-duplicates { margin-top: 8px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; }
 @media (max-width: 520px) {
   .pd-crm-filters label, .pd-crm-preview-bar label { width: 100%; }
   .pd-crm-filters label:first-child { flex: auto; }
   .pd-crm-preview-bar > button { width: 100%; }
+  .pd-crm-state { flex-direction: column; align-items: stretch; }
 }

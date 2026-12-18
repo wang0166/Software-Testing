@@ -3,6 +3,7 @@ import { api, type AuditFilter } from '../api/client';
 import { useAsync } from '../hooks/hooks';
 import { Empty, Modal, Skeleton } from '../components/ui';
 import { Icon } from '../components/Icon';
+import { CustomerAudits } from './CustomerAudits';
 
 const TYPES: Record<string, string> = { LOG: '工作日志', TASK: '派发任务' };
 const ACTIONS: Record<string, readonly string[]> = {
@@ -27,7 +28,23 @@ const formatTime = (value: string) => { const date = new Date(value); return Num
 const resultLabel = (value: string) => value === 'SUCCESS' || value === '成功' ? '成功' : value === 'FAILED' || value === '失败' ? '失败' : value;
 const actionLabel = (value: string) => value === '更新进度' ? '标记为已完成' : value;
 
+type AuditTab = 'operations' | 'customers';
+
 export function Audits() {
+  const [tab, setTab] = useState<AuditTab>('operations');
+  return <div className="pd-crm-page">
+    <div className="pd-hero"><div><h2>操作记录</h2><p>日志与任务的用户操作，以及客户资料的变更审计。</p></div><span className="pd-readonly"><Icon name="audit" />只读记录</span></div>
+    <div className="pd-crm-switch pd-crm-tabs" role="tablist" aria-label="操作记录页签">
+      <button type="button" role="tab" aria-selected={tab === 'operations'} className={'pd-btn' + (tab === 'operations' ? ' primary' : '')}
+        onClick={() => setTab('operations')}>日志与任务</button>
+      <button type="button" role="tab" aria-selected={tab === 'customers'} className={'pd-btn' + (tab === 'customers' ? ' primary' : '')}
+        onClick={() => setTab('customers')}>客户操作审计</button>
+    </div>
+    {tab === 'operations' ? <OperationAudits /> : <CustomerAudits />}
+  </div>;
+}
+
+function OperationAudits() {
   const [draft, setDraft] = useState(EMPTY);
   const [filter, setFilter] = useState<AuditFilter>(EMPTY);
   const [page, setPage] = useState(1);
@@ -43,7 +60,6 @@ export function Audits() {
     setFilter({ ...next, actor: next.actor.trim(), action: next.action.trim() });
   };
   return <div>
-    <div className="pd-hero"><div><span className="pd-eyebrow">日志与任务</span><h2>日志与任务操作记录</h2><p>查看用户在 App 中发起的工作日志和派发任务操作。</p></div><span className="pd-readonly"><Icon name="audit" />只读记录</span></div>
     <section className="pd-card">
       <div className="pd-card-head"><h3 className="pd-sub">查询操作记录</h3></div>
       <div className="pd-audit-quick-types" role="group" aria-label="记录类型">

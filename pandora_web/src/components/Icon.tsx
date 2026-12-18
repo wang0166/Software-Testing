@@ -10,6 +10,8 @@ const paths = {
   upload: 'M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5',
   review: 'M8 3h8v4H8zM8 5H5v16h14V5h-3m-8 8 3 3 5-5',
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6m-6 4h4',
+  store: 'M4 4h16l1 5H3zM5 9v11h14V9M9 20v-6h6v6',
+  gift: 'M20 12v9H4v-9M2 8h20v4H2zM12 8v13M12 8c-2.5 0-4.5-1-4.5-2.5S9 3 10.5 4.5 12 8 12 8Zm0 0c2.5 0 4.5-1 4.5-2.5S15 3 13.5 4.5 12 8 12 8Z',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7',
 };
 

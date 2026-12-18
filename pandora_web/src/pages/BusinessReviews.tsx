@@ -3,7 +3,7 @@ import { crm, CRM_PAGE_SIZE, REVIEW_NOTE_LIMIT, REVIEW_STATUSES, SERVICE_TYPES, 
 import { ApiError } from '../api/http';
 import { Empty, Modal, Skeleton, useConfirm, useToast } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
-import { CrmPages, CrmProblem, errorMessage, formatCrmTime, formatFen, localMonth } from './CrmView';
+import { CrmPages, CrmProblem, CrmState, errorMessage, formatCrmTime, formatFen, localMonth } from './CrmView';
 
 const initialFilters: { status: ReviewStatus | ''; type: ReviewType | ''; keyword: string } = { status: 'PENDING', type: '', keyword: '' };
 const businessLabels: Record<string, string> = {
@@ -209,7 +209,7 @@ function RevenuePanel() {
       <label>统计月份<input className="pd-input" type="month" required value={month} onChange={event => setMonth(event.target.value)} /></label>
       <button className="pd-btn primary" type="submit">查询营收</button>
     </form>
-    {summary.loading ? <Skeleton rows={3} /> : summary.error ? <CrmProblem message={summary.error} retry={summary.reload} /> : summary.data && <>
+    {summary.loading ? <Skeleton rows={3} /> : summary.error ? <CrmState context="月度营收" error={summary.error} retry={summary.reload} /> : summary.data && <>
       <dl className="pd-crm-metrics">
         <div><dt>统计月份</dt><dd>{summary.data.month}</dd></div>
         <div><dt>营收总额</dt><dd>{formatFen(summary.data.totalAmountFen)}</dd></div>

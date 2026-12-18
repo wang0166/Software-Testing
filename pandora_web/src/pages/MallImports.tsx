@@ -1,18 +1,15 @@
 import { useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { crm, IMPORT_FILE_LIMIT_MB, IMPORT_ROW_STATUSES, type ImportBatch, type ImportRow, type ImportRowStatus } from '../api/crm';
 import { ApiError } from '../api/http';
 import { Empty, Modal, Skeleton, useConfirm, useToast } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
 import { CrmPages, CrmProblem, errorMessage, formatFen } from './CrmView';
 
-export function MallImports() {
-  const [query, setQuery] = useSearchParams();
-  const id = query.get('batch') ?? '';
-  return <div className="pd-crm-page">
-    <div className="pd-hero"><div><h2>商城订单导入</h2><p>上传商城导出的 Excel，核对订单和客户归属后再入库。</p></div></div>
-    {id ? <BatchPanel key={id} id={id} onNew={() => setQuery({})} /> : <UploadPanel onReady={batch => setQuery({ batch: batch.id })} />}
-  </div>;
+/** 商城管理「Excel 导入」页签：上传预览、批次核对、关联客户与提交。 */
+export function ImportTab({ batchId, onOpenBatch }: { batchId: string; onOpenBatch: (batchId: string) => void }) {
+  return batchId
+    ? <BatchPanel key={batchId} id={batchId} onNew={() => onOpenBatch('')} />
+    : <UploadPanel onReady={batch => onOpenBatch(batch.id)} />;
 }
 
 function UploadPanel({ onReady }: { onReady: (batch: ImportBatch) => void }) {

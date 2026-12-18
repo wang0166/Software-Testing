@@ -42,9 +42,11 @@ const navigation = [
   { to: '/users', label: '用户管理', icon: 'users' },
   { to: '/org', label: '组织管理', icon: 'org' },
   { to: '/matters', label: '事件纪', icon: 'matters' },
-  { to: '/audits', label: '操作记录', icon: 'audit' },
+  { to: '/crm/customers', label: '客户管理', icon: 'users' },
+  { to: '/mall', label: '商城管理', icon: 'store' },
+  { to: '/benefits', label: '会员权益管理', icon: 'gift' },
   { to: '/finance', label: '财务管理', icon: 'receipt' },
-  { to: '/mall-imports', label: '商城订单导入', icon: 'upload' },
+  { to: '/audits', label: '操作记录', icon: 'audit' },
   { to: '/contract-reviews', label: '劳动合同审核', icon: 'review' },
 ] as const;
 
