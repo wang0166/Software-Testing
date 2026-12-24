@@ -1,4 +1,41 @@
-.pd-crm-switch,
+/* 客户与商城页面：分段标签、筛选条、表格与会员权益的补充样式。 */
+.pd-crm-page .pd-hero { flex-wrap: wrap; }
+.pd-crm-page .pd-hero > div { flex: 1 1 270px; }
+
+/* 标签切换：统一为分段控件，选中项用主按钮强调。 */
+.pd-crm-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  max-width: 100%;
+  margin-bottom: 20px;
+  padding: 5px;
+  background: #ecf2fb;
+  border: 1px solid #dce7f6;
+  border-radius: 13px;
+  box-shadow: inset 0 1px 2px rgba(16, 38, 76, .04);
+}
+.pd-crm-switch .pd-btn {
+  min-height: 40px;
+  padding: 8px 17px;
+  color: #496180;
+  background: transparent;
+  border: 0;
+  border-radius: 9px;
+  box-shadow: none;
+  font-weight: 500;
+  transition: background .15s, color .15s, box-shadow .15s;
+}
+.pd-crm-switch .pd-btn:hover:not(:disabled) { color: var(--brand-deep); background: rgba(255, 255, 255, .78); border: 0; box-shadow: none; transform: none; }
+.pd-crm-switch .pd-btn.primary {
+  color: #fff;
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 58%, #1d4ed8 100%);
+  box-shadow: 0 8px 18px -10px rgba(37, 99, 235, .85), inset 0 1px 0 rgba(255, 255, 255, .2);
+}
+.pd-crm-switch .pd-btn.primary:hover:not(:disabled) { color: #fff; background: linear-gradient(180deg, #2f74ee 0%, #1d4ed8 100%); box-shadow: 0 10px 20px -10px rgba(29, 78, 216, .9); }
+
 .pd-crm-filters,
 .pd-crm-preview-bar {
   display: flex;
@@ -7,124 +44,175 @@
   gap: 12px;
   margin-bottom: 18px;
 }
-.pd-crm-preview-bar {
-  justify-content: space-between;
-  margin-top: 18px;
+.pd-crm-filters {
+  padding: 14px 16px;
+  background: #f6f9fe;
+  border: 1px solid #e2ecf8;
+  border-radius: 12px;
 }
 .pd-crm-filters label,
 .pd-crm-preview-bar label {
   display: grid;
-  gap: 5px;
-  color: var(--sub);
+  gap: 6px;
+  min-width: min(100%, 150px);
+  max-width: 100%;
+  color: #536986;
   font-size: 14px;
+  font-weight: 500;
 }
-.pd-crm-filters label:first-child { flex: 1 1 210px; }
-.pd-crm-filters label,
-.pd-crm-preview-bar label { min-width: min(100%, 148px); }
+.pd-crm-filters label:first-child { flex: 1 1 230px; min-width: 0; }
+.pd-crm-filters label:first-child input { width: 100%; }
+.pd-crm-filters > .pd-hint { flex: 1 1 180px; align-self: flex-end; margin: 0; padding-bottom: 11px; line-height: 1.5; }
+.pd-crm-filters > .pd-actions { flex-shrink: 0; margin-left: auto; }
+.pd-crm-filters input { min-width: 0; width: 100%; }
+.pd-crm-filters .pd-select { max-width: min(100%, 270px); }
+.pd-crm-preview-bar { justify-content: space-between; margin-top: 18px; }
+.pd-filter-error { order: 1; flex-basis: 100%; color: #9f1f2c; font-size: 14px; }
+
 .pd-scroll-x .pd-crm-table { min-width: 570px; }
 .pd-scroll-x .pd-crm-compact-table { min-width: 280px; }
 .pd-crm-table td { vertical-align: top; }
 .pd-crm-table td > .pd-hint { display: block; }
-.pd-crm-status {
-  display: inline-block;
-  padding: 3px 9px;
-  border-radius: 6px;
-  color: #70450c;
-  background: #fff2d9;
-  white-space: nowrap;
-}
-.pd-crm-status.approved { color: #185d43; background: #e8f7ef; }
-.pd-crm-status.rejected { color: #992f38; background: #fdeff0; }
-.pd-crm-history { list-style: none; margin: 8px 0 0; padding: 0; }
-.pd-crm-history li { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.pd-crm-history li p { margin: 4px 0; white-space: pre-wrap; }
-.pd-crm-history small, .pd-crm-candidates small { color: var(--sub); }
-.pd-crm-metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
-  margin: 16px 0;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #f7f9fc;
-}
-.pd-crm-metrics div { padding: 12px 14px; min-width: 0; }
-.pd-crm-metrics dt { color: var(--sub); font-size: 14px; }
-.pd-crm-metrics dd { margin: 5px 0 0; color: var(--ink); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.pd-crm-upload .pd-form { max-width: 640px; }
-.pd-crm-file { padding-block: 8px; max-width: 100%; }
-.pd-crm-file::file-selector-button {
-  cursor: pointer;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: #f5f8ff;
-  color: var(--ink);
-  padding: 5px 10px;
-  margin-right: 10px;
-  font: inherit;
-}
-.pd-crm-break { overflow-wrap: anywhere; }
-.pd-crm-candidates label { display: flex; align-items: flex-start; gap: 10px; padding: 6px 0; min-height: 44px; }
-.pd-crm-candidates small { display: block; overflow-wrap: anywhere; }
-@media (max-width: 520px) {
-  .pd-crm-filters label, .pd-crm-preview-bar label { width: 100%; }
-  .pd-crm-filters label:first-child { flex: auto; }
-  .pd-crm-preview-bar > button { width: 100%; }
-}
-.pd-side { overflow-y: auto; }
-.pd-crm-page .pd-hero { flex-wrap: wrap; }
-.pd-crm-page .pd-hero > div { flex: 1 1 270px; }
-.pd-crm-filters input { min-width: 0; width: 100%; }
-.pd-directory-table td, .pd-directory-table .pd-member-copy, .pd-modal-head > span {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
+.pd-directory-table td, .pd-directory-table .pd-member-copy, .pd-modal-head > span { overflow-wrap: anywhere; white-space: normal; }
 .pd-directory-table td:last-child .pd-btn { white-space: nowrap; }
 .pd-directory-table .pd-member-copy { min-width: 92px; }
-.pd-editor-fields { display: grid; gap: 16px; min-width: 0; border: 0; margin: 0; padding: 0; overflow-wrap: anywhere; }
-.pd-directory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 16px; }
-.pd-directory-choices { display: grid; max-height: 245px; overflow-y: auto; gap: 6px; }
-.pd-directory-choices button {
-  text-align: start;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 12px;
-  background: #fff;
-  color: var(--ink);
-  overflow-wrap: anywhere;
+
+.pd-crm-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  color: #80500d;
+  background: #fff3dd;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
 }
-.pd-directory-choices button:hover { background: #f7f9fc; }
-.pd-directory-choices button[aria-pressed=true] { background: #eaf1ff; border-color: var(--brand); }
-.pd-directory-choices small { color: var(--sub); }
+.pd-crm-status.approved { color: #146c4e; background: #e8f7ef; }
+.pd-crm-status.progress { color: #1d4f91; background: #eaf1ff; }
+.pd-crm-status.rejected { color: #9f2632; background: #fdeff0; }
+
+/* 联系人、业务进度等记录列表：独立浅色卡片，操作靠右。 */
+.pd-crm-history { display: grid; gap: 10px; margin: 4px 0 0; padding: 0; list-style: none; }
+.pd-crm-history li {
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  background: #fbfdff;
+  border: 1px solid #e5edf8;
+  border-radius: 12px;
+}
+.pd-crm-history li .pd-actions { margin-bottom: 6px; }
+.pd-crm-history li .pd-actions .pd-btn.text { margin-left: auto; }
+.pd-crm-history li > b { color: #172b47; font-weight: 600; }
+.pd-crm-history li p { margin: 6px 0 0; color: #334a67; white-space: pre-wrap; }
+.pd-crm-history small { color: #61748f; font-size: 14px; }
+
+.pd-crm-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 120px), 1fr));
+  gap: 10px;
+  margin: 16px 0 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.pd-crm-metrics div {
+  min-width: 0;
+  padding: 12px 15px;
+  background: #f8fbff;
+  border: 1px solid #e4edf8;
+  border-radius: 12px;
+}
+.pd-crm-metrics dt { color: #60748e; font-size: 13px; font-weight: 500; }
+.pd-crm-metrics dd { margin: 5px 0 0; color: #172b47; font-size: 21px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.pd-crm-upload .pd-form { max-width: 660px; }
+.pd-crm-file {
+  min-height: 56px;
+  max-width: 100%;
+  padding: 10px 12px;
+  background: #f8fbff;
+  border: 1px dashed #c6d8ef;
+  border-radius: 12px;
+}
+.pd-crm-file:hover { border-color: #8fb3e8; background: #f4f9ff; }
+.pd-crm-file::file-selector-button {
+  margin-right: 12px;
+  padding: 8px 14px;
+  color: var(--brand-deep);
+  background: #eaf2ff;
+  border: 1px solid #cbddf6;
+  border-radius: 9px;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.pd-crm-file::file-selector-button:hover { background: #dceaff; border-color: #abc6ee; }
+.pd-crm-break { overflow-wrap: anywhere; }
+
+.pd-editor-fields { display: grid; gap: 16px; min-width: 0; margin: 0; padding: 0; overflow-wrap: anywhere; border: 0; }
+.pd-directory-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
+.pd-directory-choices { display: grid; gap: 6px; max-height: 245px; overflow-y: auto; }
+.pd-directory-choices button {
+  padding: 12px 14px;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  text-align: start;
+  background: #fbfdff;
+  border: 1px solid #dfe8f4;
+  border-radius: 10px;
+  transition: background .15s, border-color .15s, box-shadow .15s;
+}
+.pd-directory-choices button:hover { background: #f5f9ff; border-color: #bfd3ee; }
+.pd-directory-choices button[aria-pressed=true] { background: #edf4ff; border-color: #4b84ee; box-shadow: inset 0 0 0 1px #4b84ee; }
+.pd-directory-choices small { display: block; margin-top: 2px; color: var(--sub); }
+
+.pd-benefit-table td { vertical-align: middle; }
+.pd-scroll-x .pd-benefit-table { min-width: 520px; }
+.pd-benefit-progress { display: grid; gap: 6px; min-width: 140px; }
+.pd-benefit-progress small { color: var(--sub); font-size: 14px; }
+.pd-benefit-bar { height: 8px; overflow: hidden; background: #e8eff9; border-radius: 999px; }
+.pd-benefit-bar span { display: block; height: 100%; background: linear-gradient(90deg, #60a5fa, #2563eb); border-radius: inherit; }
+
 @media (min-width: 761px) and (max-height: 820px) {
   .pd-side { padding-block: 16px; }
   .pd-nav { gap: 3px; }
-  .pd-nav a { padding-block: 7px; min-height: 42px; }
+  .pd-nav a { min-height: 42px; padding-block: 7px; }
+  .pd-nav-label { margin-top: 24px; }
+}
+@media (max-width: 760px) {
+  /* 移动端标签按数量均匀排布：三项/六项三列，四项两列，避免末项孤立。 */
+  .pd-crm-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .pd-crm-switch[data-count="3"], .pd-crm-switch[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pd-crm-switch .pd-btn { width: 100%; padding: 8px 8px; }
+  .pd-crm-filters { padding: 12px; }
+  .pd-crm-filters label,
+  .pd-crm-preview-bar label { flex: 1 1 100%; min-width: 0; }
+  .pd-crm-filters > .pd-hint { flex-basis: 100%; padding-bottom: 0; }
+  .pd-crm-filters > .pd-actions { width: 100%; margin-left: 0; }
+  .pd-crm-filters > .pd-actions .pd-btn { flex: 1; }
+  .pd-crm-preview-bar > button { width: 100%; }
+  .pd-crm-filters .pd-select { max-width: 100%; }
+  /* 三列表格在窄屏收敛内边距后完整展示，避免操作列被挤出视口。 */
+  .pd-scroll-x .pd-directory-table[data-columns="3"] { min-width: 0; }
+  .pd-directory-table[data-columns="3"] th,
+  .pd-directory-table[data-columns="3"] td { padding-left: 10px; padding-right: 10px; }
+  .pd-directory-table[data-columns="3"] .pd-member-copy { min-width: 0; }
+  .pd-directory-table[data-columns="3"] .pd-btn.text { padding-left: 6px; padding-right: 6px; }
+  /* 客户档案的会员到期日保持单行，不把日期拆成两行。 */
+  .pd-card .pd-directory-table[data-columns="3"] td:nth-child(2) { white-space: nowrap; }
+  /* 跟进记录等文字型表格在窄屏改为纵向卡片，避免多列文字被挤成碎片。 */
+  .pd-directory-table[data-layout="cards"] thead { display: none; }
+  .pd-directory-table[data-layout="cards"],
+  .pd-directory-table[data-layout="cards"] tbody { display: block; }
+  .pd-directory-table[data-layout="cards"] tr { display: grid; gap: 12px; padding: 16px 14px; border-bottom: 1px solid #e8eff8; }
+  .pd-directory-table[data-layout="cards"] tr:last-child { border-bottom: 0; }
+  .pd-directory-table[data-layout="cards"] td { display: block; padding: 0; border: 0; }
+  .pd-directory-table[data-layout="cards"] td::before { content: attr(data-label); display: block; margin-bottom: 4px; color: var(--muted); font-size: 13px; font-weight: 500; }
 }
 @media (max-width: 520px) {
-  .pd-nav a { gap: 6px; padding-inline: 6px; font-size: 14px; }
-  .pd-crm-switch { gap: 6px; }
-  .pd-crm-switch .pd-btn { font-size: 14px; padding-inline: 9px; }
-}
-.pd-entitlement { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 6px 0; }
-.pd-entitlement > div { flex: 1 1 200px; min-width: 0; }
-.pd-entitlement p { color: var(--sub); }
-.pd-reminder-counts { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0,1fr)); margin-bottom: 18px; }
-.pd-reminder-counts button {
-  text-align: start;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--sub);
-  font-size: 15px;
-  padding: 12px 16px;
-}
-.pd-reminder-counts b { display: block; margin-top: 6px; font-size: 22px; color: var(--ink); }
-.pd-reminder-counts button[aria-pressed=true] { background: #edf3ff; border-color: var(--brand); color: var(--brand-deep); }
-.pd-reminder-counts button:hover { border-color: var(--brand); }
-.pd-filter-error { order: 1; flex-basis: 100%; color: #992f38; font-size: 14px; }
-.pd-crm-filters label { max-width: 100%; }
-.pd-crm-filters .pd-select { max-width: min(100%, 270px); }
-@media (max-width: 650px) {
-  .pd-reminder-counts { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .pd-crm-filters .pd-select { max-width: 100%; }
+  .pd-nav a { gap: 7px; padding-inline: 9px; font-size: 15px; }
+  .pd-crm-switch { gap: 3px; padding: 4px; }
+  .pd-crm-switch .pd-btn { padding: 8px 6px; font-size: 15px; }
 }

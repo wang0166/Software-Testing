@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Empty, Modal, Skeleton } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
 import { CrmPages, CrmProblem, errorMessage } from './CrmView';
@@ -36,8 +36,10 @@ export function FiltersBar({ search, placeholder, children }: {
 export function Switch({ labels, active, change, title }: {
   labels: Record<string, string>; active: string; change: (key: string) => void; title: string;
 }) {
-  return <div role="group" aria-label={title} className="pd-crm-switch">
-    {Object.entries(labels).map(([key, label]) => <button type="button" key={key}
+  const entries = Object.entries(labels);
+  // data-count 供样式按标签数量选择移动端栅格列数，避免四五个标签换行后孤立一个。
+  return <div role="group" aria-label={title} className="pd-crm-switch" data-count={entries.length}>
+    {entries.map(([key, label]) => <button type="button" key={key}
       className={'pd-btn' + (active === key ? ' primary' : '')} aria-pressed={active === key} onClick={() => change(key)}>{label}</button>)}
   </div>;
 }
@@ -48,16 +50,21 @@ export function Loaded<T>({ result, children }: { result: Result<T>; children: (
   return result.data == null ? null : <>{children(result.data)}</>;
 }
 
-export function Records<T>({ result, headers, row, empty }: {
-  result: Result<Page<T>> & { setPage: (n: number) => void }; headers: string[]; row: (item: T) => ReactNode[]; empty: string;
+export function Records<T>({ result, headers, row, empty, layout }: {
+  result: Result<Page<T>> & { setPage: (n: number) => void }; headers: string[]; row: (item: T) => ReactNode[]; empty: string; layout?: 'cards';
 }) {
   return <Loaded result={result}>{data => <>
-    {data.items.length ? <div className="pd-scroll-x"><table className="pd-table pd-crm-table pd-directory-table">
+    {data.items.length ? <div className="pd-scroll-x"><table className="pd-table pd-crm-table pd-directory-table" data-columns={headers.length} data-layout={layout}>
       <thead><tr>{headers.map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{data.items.map((item, index) => <tr key={index}>{row(item).map((value, i) => <td key={i}>{value ?? '—'}</td>)}</tr>)}</tbody>
+      <tbody>{data.items.map((item, index) => <tr key={index}>{row(item).map((value, i) => <td key={i} data-label={headers[i]}>{value ?? '—'}</td>)}</tr>)}</tbody>
     </table></div> : <Empty title={empty} />}
     <CrmPages page={data.page} total={data.total} onPage={result.setPage} />
   </>}</Loaded>;
+}
+
+// 判断接口是否实际返回了该字段；未返回的字段页面直接不展示。
+export function provided(row: object, key: string) {
+  return Object.prototype.hasOwnProperty.call(row, key) && (row as Record<string, unknown>)[key] !== undefined;
 }
 
 export function Facts({ values }: { values: Record<string, ReactNode> }) {
@@ -71,8 +78,12 @@ export function Editor({ title, close, save, submit, children }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  return <Modal title={title} onClose={busy ? undefined : close}>
-    <form className="pd-form" onChange={() => setError('')} onSubmit={async event => {
+  const formId = useId();
+  return <Modal title={title} onClose={busy ? undefined : close} footer={<>
+    <button type="button" className="pd-btn" onClick={close} disabled={busy}>取消</button>
+    <button className="pd-btn primary" form={formId} disabled={busy}>{busy ? '处理中…' : submit}</button>
+  </>}>
+    <form id={formId} className="pd-form" onChange={() => setError('')} onSubmit={async event => {
       event.preventDefault();
       if (pending.current) return;
       pending.current = true; setBusy(true); setError('');
@@ -81,8 +92,6 @@ export function Editor({ title, close, save, submit, children }: {
     }}>
       <fieldset className="pd-editor-fields" disabled={busy}>{children}</fieldset>
       {error && <CrmProblem message={error} />}
-      <div className="pd-actions"><button type="button" className="pd-btn" onClick={close} disabled={busy}>取消</button>
-        <button className="pd-btn primary" disabled={busy}>{busy ? '处理中…' : submit}</button></div>
     </form>
   </Modal>;
 }
@@ -99,7 +108,7 @@ export function Candidates({ load, selected, choose }: {
     <Loaded result={result}>{data => <>
       <div className="pd-directory-choices">
         {data.items.map(item => <button type="button" key={item.id} aria-pressed={selected.some(s => s.id === item.id)}
-          onClick={() => choose(item)}>{item.label} <small>{item.detail} · {item.id}</small></button>)}
+          onClick={() => choose(item)}>{item.label}{item.detail && <small>{item.detail}</small>}</button>)}
         {!data.items.length && <p className="pd-hint">没有符合条件的候选项</p>}
       </div>
       <CrmPages page={page} total={data.total} onPage={setPage} />

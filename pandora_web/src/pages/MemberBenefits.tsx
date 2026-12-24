@@ -1,61 +1,50 @@
 import { useState } from 'react';
 import { benefitStatuses, directory, type Benefit, type Customer } from '../api/directory';
 import { ApiError } from '../api/http';
-import { Empty, Modal, useToast } from '../components/ui';
-import { Icon } from '../components/Icon';
+import { Empty, useToast } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
-import { Editor, FiltersBar, Loaded, Records, Switch, useRecords } from './DirectoryView';
+import { Editor, Loaded, Records, useRecords } from './DirectoryView';
 import { formatCrmTime } from './CrmView';
-
-export function MemberBenefits() {
-  const customers = useRecords(directory.customers);
-  const [selected, select] = useState<Customer>();
-  return <>
-    <section className="pd-card">
-      <p className="pd-hint">选择客户，配置权益次数、更新履约状态或查阅核销历史。</p>
-      <FiltersBar search={customers.search} placeholder="客户名称或编号">
-        <label>会员等级<input className="pd-input" name="memberTier" maxLength={64} placeholder="如金卡会员" /></label>
-      </FiltersBar>
-      <Records result={customers} headers={['客户 / 编号', '会员等级', '会员到期日', '负责人', '操作']} empty="暂无匹配客户" row={item => [
-        <div className="pd-member-copy"><b>{item.name}</b><small>{item.id}</small></div>,
-        item.memberTier, item.memberExpiresAt || '—', item.ownerNames?.join('、') || item.ownerName,
-        <button className="pd-btn text" onClick={() => select(item)}>管理权益</button>,
-      ]} />
-    </section>
-    {selected && <Modal title={selected.name + ' · 会员权益（' + selected.id + '）'} onClose={() => select(undefined)}>
-      <CustomerBenefits customer={selected} />
-    </Modal>}
-  </>;
-}
+import { ProfileFooterActions } from './ProfileFooter';
 
 export function CustomerBenefits({ customer }: { customer: Customer }) {
-  const [tab, setTab] = useState('benefits');
-  return <>
-    <Switch title="会员权益功能" labels={{ benefits: '权益与履约', history: '核销历史' }} active={tab} change={setTab} />
-    {tab === 'benefits' ? <Entitlements customer={customer} /> : <Redemptions id={customer.id} />}
-  </>;
+  // 不再嵌套第二排标签，改为在权益列表与核销历史之间切换。
+  const [history, setHistory] = useState(false);
+  return history
+    ? <Redemptions id={customer.id} back={() => setHistory(false)} />
+    : <Entitlements customer={customer} history={() => setHistory(true)} />;
 }
 
-function Entitlements({ customer }: { customer: Customer }) {
+function Entitlements({ customer, history }: { customer: Customer; history: () => void }) {
   const list = useAsync(() => directory.benefits(customer.id), [customer.id]);
   const [editing, edit] = useState<Benefit | 'new'>();
   const toast = useToast();
   return <Loaded result={list}>{items => <>
-    <div className="pd-card-head">
-      <h3 className="pd-sub">会员权益 <span className="pd-count">{items.length} 项</span></h3>
-      <div className="pd-actions">
-        <button className="pd-btn" onClick={list.reload}>刷新</button>
-        <button className="pd-btn primary" onClick={() => edit('new')}><Icon name="plus" />新增权益</button>
-      </div>
-    </div>
+    <ProfileFooterActions>
+      <button className="pd-btn" type="button" onClick={list.reload}>刷新</button>
+      <button className="pd-btn" type="button" onClick={history}>核销历史</button>
+      <button className="pd-btn primary" type="button" onClick={() => edit('new')}>新增权益</button>
+    </ProfileFooterActions>
     {items.some(item => item.version === undefined) && <p className="pd-hint">部分权益缺少版本号，后端补齐版本后可编辑。</p>}
-    {items.length ? <ul className="pd-crm-history">{items.map(item => <li key={item.id}>
-      <div className="pd-entitlement">
-        <div><b>{item.title}</b><p>已用 {item.used} / {item.total} 次　剩余 {item.total - item.used} 次</p></div>
-        <span className={'pd-crm-status' + (item.serviceStatus === 'COMPLETED' ? ' approved' : '')}>{benefitStatuses[item.serviceStatus]}</span>
-        <button className="pd-btn text" disabled={item.version === undefined} onClick={() => edit(item)}>编辑权益</button>
-      </div>
-    </li>)}</ul> : <Empty title="暂无会员权益" hint="可为此客户新增权益和履约计划。" />}
+    {items.length ? <div className="pd-scroll-x"><table className="pd-table pd-crm-table pd-benefit-table">
+      <thead><tr><th scope="col">权益名称</th><th scope="col">履约状态</th><th scope="col">使用进度</th><th scope="col">操作</th></tr></thead>
+      <tbody>{items.map(item => {
+        const remaining = Math.max(0, item.total - item.used);
+        const percent = item.total > 0 ? Math.min(100, Math.max(0, Math.round(item.used / item.total * 100))) : 0;
+        const statusTone = item.serviceStatus === 'COMPLETED' ? ' approved' : item.serviceStatus === 'CANCELLED' ? ' rejected' : item.serviceStatus === 'IN_PROGRESS' ? ' progress' : '';
+        return <tr key={item.id}>
+          <td><b>{item.title}</b></td>
+          <td><span className={'pd-crm-status' + statusTone}>{benefitStatuses[item.serviceStatus] ?? item.serviceStatus}</span></td>
+          <td><div className="pd-benefit-progress">
+            <span>已用 {item.used} / {item.total} 次</span>
+            <div className="pd-benefit-bar" role="progressbar" aria-label={item.title + ' 使用进度'}
+              aria-valuemin={0} aria-valuemax={item.total} aria-valuenow={item.used}><span style={{ width: percent + '%' }} /></div>
+            <small>剩余 {remaining} 次</small>
+          </div></td>
+          <td><button className="pd-btn text" disabled={item.version === undefined} onClick={() => edit(item)}>编辑</button></td>
+        </tr>;
+      })}</tbody>
+    </table></div> : <Empty title="暂无会员权益" hint="可为此客户新增权益和履约计划。" />}
     {editing && <BenefitEditor customer={customer} current={editing === 'new' ? undefined : editing}
       close={() => edit(undefined)} done={conflict => {
         edit(undefined); list.reload();
@@ -93,11 +82,16 @@ function BenefitEditor({ customer, current, close, done }: {
   </Editor>;
 }
 
-function Redemptions({ id }: { id: string }) {
+function Redemptions({ id, back }: { id: string; back: () => void }) {
   const result = useRecords((_, page) => directory.redemptions(id, page));
-  return <Records result={result} headers={['权益 / 核销时间', '活动 / 备注', '操作人', '状态']} empty="暂无权益核销记录" row={item => [
-    <div className="pd-member-copy"><b>{item.title}</b><small>{formatCrmTime(item.at)}</small></div>,
-    <div className="pd-member-copy"><b>{item.activity || '—'}</b><small>{item.note}</small></div>,
-    item.operator, item.corrected ? '已纠正' : '已核销',
-  ]} />;
+  return <>
+    <ProfileFooterActions>
+      <button className="pd-btn" type="button" onClick={back}>返回会员权益</button>
+    </ProfileFooterActions>
+    <Records result={result} headers={['权益 / 核销时间', '活动 / 备注', '操作人', '状态']} empty="暂无权益核销记录" row={item => [
+      <div className="pd-member-copy"><b>{item.title}</b><small>{formatCrmTime(item.at)}</small></div>,
+      <div className="pd-member-copy"><b>{item.activity || '—'}</b><small>{item.note}</small></div>,
+      item.operator, item.corrected ? '已纠正' : '已核销',
+    ]} />
+  </>;
 }

@@ -37,11 +37,16 @@ let originalInert = false;
 export function Modal({ title, onClose, children, footer }: { title: string; onClose?: () => void; children: React.ReactNode; footer?: React.ReactNode }) {
   const titleId = useId();
   const dialog = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const restoreToken = useRef(0);
   const close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {
     const node = dialog.current!;
-    const previousFocus = document.activeElement as HTMLElement | null;
+    const token = ++restoreToken.current;
+    // 开发模式严格模式下效果会重复挂载；保留首次记录的触发元素，避免把焦点回退到弹窗按钮而误触表单校验。
+    if (!previousFocusRef.current) previousFocusRef.current = document.activeElement as HTMLElement | null;
+    const previousFocus = previousFocusRef.current;
     const root = document.getElementById('root');
     if (!modalStack.length) {
       originalOverflow = document.body.style.overflow;
@@ -70,7 +75,10 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
       document.removeEventListener('focusin', onFocus);
       modalStack.splice(modalStack.indexOf(node), 1);
       if (!modalStack.length) { document.body.style.overflow = originalOverflow; if (root) root.inert = originalInert; }
-      if (previousFocus?.isConnected) previousFocus.focus();
+      // 延迟到微任务恢复焦点：真正卸载时立即归还，严格模式重复挂载时由下一次挂载取消。
+      queueMicrotask(() => {
+        if (restoreToken.current === token && previousFocus?.isConnected) previousFocus.focus();
+      });
     };
   }, []);
   // 渲染到 body，避免页面动画或滚动容器限制 fixed 遮罩的范围。
@@ -79,7 +87,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
       <div className="pd-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={dialog} onClick={(e) => e.stopPropagation()}>
         <div className="pd-modal-head">
           <span id={titleId}>{title}</span>
-          {onClose && <button className="pd-btn ghost" type="button" onClick={onClose} aria-label="关闭">×</button>}
+          {onClose && <button className="pd-btn ghost pd-modal-close" type="button" onClick={onClose} aria-label="关闭">×</button>}
         </div>
         <div className="pd-modal-body">{children}</div>
         {footer && <div className="pd-modal-foot">{footer}</div>}

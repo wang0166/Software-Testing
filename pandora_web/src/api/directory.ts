@@ -1,15 +1,21 @@
 import { CRM_PAGE_SIZE, get, post, pageOf, itemPath, idValue, isObject, isLabel, isCount } from './crm';
 import { ApiError } from './http';
 
+// 客户资料展示限定为商城订单模板已有字段；新增时只提交模板字段，编辑时由 existing 保留隐藏字段原值。
+// name 是客户档案姓名（导入时按会员备注中的客户姓名匹配）；userName 是商城用户名称（模板 B 列），两者独立。
 export interface CustomerDraft {
-  name: string; category: string; business: string; memberTier: string; memberExpiresAt?: string | null;
-  remark?: string; maskedContact?: string; businessCreditCode?: string; duplicateCheckPhone?: string; duplicateOverrideReason?: string;
+  name: string; userName?: string | null; memberNote?: string | null;
+  memberExpiresAt?: string | null; remark?: string; maskedContact?: string; businessCreditCode?: string;
 }
 export interface Customer extends CustomerDraft {
-  id: string; ownerName: string; ownerId: number; ownerIds?: number[]; ownerNames?: string[];
+  id: string; category: string; business: string; memberTier: string;
+  ownerName: string; ownerId: number; ownerIds?: number[]; ownerNames?: string[];
   memberStatus?: string; memberJoinedAt?: string; lastFollowUpAt?: string | null;
   annualCardLimit?: number; annualCardUsed?: number;
   linkedMallMemberId?: string | null; linkedTicketCardId?: string | null;
+  // 模板 B、D、E、F、G 列：接口返回时展示，未返回保持 undefined，不补造。
+  userName?: string | null; memberNote?: string | null;
+  savedAmountFen?: number | null; activityCount?: number | null; nonWinningCount?: number | null;
 }
 export interface Contact {
   id?: string; customerId?: string; name: string; position?: string; phone?: string; email?: string; note?: string;
@@ -63,12 +69,19 @@ export interface AuditEntry {
   changes?: { field: string; before: string | null; after: string | null }[];
 }
 export interface MallMember {
-  memberId: string; memberName: string; memberTier?: string; maskedContact?: string; registeredAt?: string;
+  memberId: string; memberName: string;
+  // 模板 B–G 列；会员编号仅供接口与关联使用，不作为姓名缺失时的显示值。
+  userName?: string | null; memberExpiresAt?: string | null; memberNote?: string | null;
+  savedAmountFen?: number | null; activityCount?: number | null; nonWinningCount?: number | null;
   customerId?: string; customerName?: string;
 }
 export interface MallOrder {
   id: string; orderNumber: string; productSummary: string; amountFen: number; status: string; orderedAt: string;
   customerId?: string; customerName?: string; memberId?: string; memberName?: string; paidAt?: string; batchId?: string;
+  // 模板 B、D 与 I–T 列，缺值保持 null/undefined，不用订单金额或支付时间补齐。
+  userName?: string | null; memberNote?: string | null; recipientName?: string | null; recipientPhone?: string | null;
+  recipientAddress?: string | null; transactionNumber?: string | null; courierCompany?: string | null;
+  trackingNumber?: string | null; paidAmountFen?: number | null; paymentStatus?: string | null;
 }
 type Filters = Record<string, string>;
 const base = '/crm/customers';
@@ -78,14 +91,37 @@ function query(filters: Filters) {
   for (const [key, value] of Object.entries(filters)) if (value.trim()) result.set(key, value.trim());
   return result;
 }
+const TEMPLATE_TEXT_KEYS = ['userName', 'memberNote', 'memberExpiresAt', 'memberExpiresOn', 'recipientName', 'recipientPhone',
+  'recipientAddress', 'transactionNumber', 'courierCompany', 'trackingNumber', 'paymentStatus'] as const;
+const TEMPLATE_COUNT_KEYS = ['savedAmountFen', 'activityCount', 'nonWinningCount', 'paidAmountFen'] as const;
+function checkTemplateFields(row: Record<string, unknown>, message: string) {
+  for (const key of TEMPLATE_TEXT_KEYS) {
+    if (row[key] != null && typeof row[key] !== 'string') throw new Error(message);
+  }
+  for (const key of TEMPLATE_COUNT_KEYS) {
+    if (row[key] != null && !isCount(row[key])) throw new Error(message);
+  }
+}
+function providedField(row: object, key: string) {
+  return Object.prototype.hasOwnProperty.call(row, key) && (row as Record<string, unknown>)[key] !== undefined;
+}
+function normalizedTemplateText(value: unknown) {
+  if (typeof value !== 'string') return null;
+  const text = value.trim();
+  return text ? text : null;
+}
 function customer(row: unknown): Customer {
   if (!isObject(row) || !idValue(row.id) || !isLabel(row.name) || !['PERSON', 'COMPANY'].includes(String(row.category))
-    || !isLabel(row.business) || !isLabel(row.memberTier)) throw new Error('客户档案字段不完整');
+    || typeof row.business !== 'string' || typeof row.memberTier !== 'string') throw new Error('客户档案字段不完整');
+  checkTemplateFields(row, '客户档案字段不完整');
   if (row.ownerIds != null && (!Array.isArray(row.ownerIds) || !Array.isArray(row.ownerNames) ||
       !row.ownerIds.every(isCount) || row.ownerNames.length !== row.ownerIds.length || row.ownerIds[0] !== row.ownerId)) {
     throw new Error('负责人分工不完整，请核对客户档案');
   }
-  return { ...row, id: idValue(row.id) } as Customer;
+  const result = { ...row, id: idValue(row.id) } as Customer;
+  // 用户名称返回 null、空串或全空格时与未返回一样不展示、不补造、不提交；不能用客户姓名顶替。
+  if (providedField(result, 'userName') && normalizedTemplateText(result.userName) === null) delete result.userName;
+  return result;
 }
 function confirmCustomer(row: unknown, id: string) {
   const result = customer(row);
@@ -127,6 +163,7 @@ function activity(value: unknown, id: string): Activity {
 function order(value: unknown, customerId?: string): MallOrder {
   if (!isObject(value) || !idValue(value.id) || !isLabel(value.orderNumber) || !isLabel(value.productSummary)
     || !isCount(value.amountFen) || !isLabel(value.status) || !isLabel(value.orderedAt)) throw new Error('订单资料或金额无效');
+  checkTemplateFields(value, '订单资料或金额无效');
   if ((customerId && idValue(value.customerId) !== customerId) || ((value.customerId != null || value.customerName) && !idValue(value.customerId))) throw new Error('订单客户归属不一致');
   return { ...value, id: idValue(value.id), customerId: idValue(value.customerId) } as MallOrder;
 }
@@ -158,20 +195,41 @@ export const directory = {
       return { partial: true, items: data.items.map(row => ({ name: row.name, reason: '关键词匹配' })) };
     }
   },
-  async saveCustomer(draft: CustomerDraft, current?: Customer, sensitive = false) {
-    const { name, category, business, memberTier, memberExpiresAt, remark, maskedContact, businessCreditCode } = draft;
-    if (!name.trim() || !business.trim() || !memberTier.trim()) throw new Error('请填写客户名称、业务类型和会员等级');
+  async saveCustomer(draft: CustomerDraft, current?: Customer) {
+    const name = draft.name.trim();
+    if (!name) throw new Error('请填写客户姓名');
+    if (!current) {
+      // 后端目前仍把业务类型、会员等级、分类列为新增必填；不提交虚构默认值，也不展示这些模板外字段。
+      throw new Error('新增客户暂不可用：后端仍要求模板外的必填资料，暂不支持仅按客户姓名建档');
+    }
+    const remark = current.remark ?? '';
+    const maskedContact = current.maskedContact ?? '';
+    // 商城用户名称、会员备注属于商城模板字段：接口返回时才展示和提交，未返回时保持隐藏且不补造。
+    const hasUserName = providedField(current, 'userName');
+    let expectedUserName: string | null = null;
+    const userName = hasUserName ? normalizedTemplateText(draft.userName === undefined ? current.userName : draft.userName) : undefined;
+    if (hasUserName) expectedUserName = userName ?? null;
+    const hasMemberNote = providedField(current, 'memberNote');
+    let expectedMemberNote: string | null = null;
+    const memberNote = hasMemberNote ? (draft.memberNote === undefined ? (current.memberNote ?? null) : (draft.memberNote ?? null)) : undefined;
+    if (hasMemberNote) expectedMemberNote = normalizedTemplateText(memberNote);
     const body = {
-      name: name.trim(), category, business: business.trim(), memberTier: memberTier.trim(), memberExpiresAt: memberExpiresAt || null,
-      remark: remark?.trim() ?? '', maskedContact: maskedContact ?? '',
-      linkedMallMemberId: current?.linkedMallMemberId ?? null, linkedTicketCardId: current?.linkedTicketCardId ?? null,
-      businessCreditCode: sensitive && category === 'COMPANY' && businessCreditCode && !isMasked(businessCreditCode) ? businessCreditCode : undefined,
-      duplicateCheckPhone: !current && sensitive && draft.duplicateCheckPhone || undefined,
-      duplicateOverrideReason: !current && draft.duplicateOverrideReason?.trim() || undefined,
+      name, category: current.category, business: current.business, memberTier: current.memberTier,
+      memberExpiresAt: draft.memberExpiresAt || null,
+      // 以下字段页面不再展示，编辑时原样保留旧值，避免被清空。
+      remark, maskedContact,
+      linkedMallMemberId: current.linkedMallMemberId ?? null, linkedTicketCardId: current.linkedTicketCardId ?? null,
+      ...(hasUserName ? { userName } : {}),
+      ...(hasMemberNote ? { memberNote } : {}),
     };
-    const result = current ? confirmCustomer(await post(path(current.id), body, 'PUT'), current.id) : customer(await post(base, body));
-    if (result.name !== body.name || result.category !== category || result.memberTier !== body.memberTier ||
-        (body.businessCreditCode && result.businessCreditCode !== body.businessCreditCode)) {
+    const result = confirmCustomer(await post(path(current.id), body, 'PUT'), current.id);
+    if (result.name !== body.name || result.category !== body.category || result.business !== body.business ||
+        result.memberTier !== body.memberTier || (result.memberExpiresAt ?? null) !== body.memberExpiresAt ||
+        // 后端 optional() 会去除首尾空格，这里按其落库后的形态核对隐藏字段未被改写。
+        (result.remark ?? '').trim() !== remark.trim() || (result.maskedContact ?? '').trim() !== maskedContact.trim() ||
+        // 编辑商城用户名称时不能改写客户姓名；回执中商城字段也必须与提交值一致。
+        (hasUserName && (!providedField(result, 'userName') || normalizedTemplateText(result.userName) !== expectedUserName)) ||
+        (hasMemberNote && (!providedField(result, 'memberNote') || normalizedTemplateText(result.memberNote) !== expectedMemberNote))) {
       throw new Error('客户资料未完整确认，请刷新核对后再操作');
     }
     return result;
@@ -307,8 +365,13 @@ export const directory = {
   members(filters: Filters, page: number) {
     return pageOf('/crm/mall-members', query(filters), page, row => {
       if (!isObject(row) || !idValue(row.memberId) || !isLabel(row.memberName) || (row.customerId != null && !idValue(row.customerId)) || (row.customerName && !idValue(row.customerId))) throw new Error('商城会员资料不完整');
+      checkTemplateFields(row, '商城会员资料不完整');
       checkLinkedFilter(filters.linked, idValue(row.customerId));
-      return { ...row, memberId: idValue(row.memberId), customerId: idValue(row.customerId) } as MallMember;
+      // 仅在后端确实返回到期日字段时归一化，避免把“未返回”误当成“已返回空值”。
+      const hasExpires = Object.prototype.hasOwnProperty.call(row, 'memberExpiresAt') || Object.prototype.hasOwnProperty.call(row, 'memberExpiresOn');
+      const result: Record<string, unknown> = { ...row, memberId: idValue(row.memberId), customerId: idValue(row.customerId) };
+      if (hasExpires) result.memberExpiresAt = row.memberExpiresAt ?? row.memberExpiresOn ?? null;
+      return result as unknown as MallMember;
     });
   },
   orders(filters: Filters, page: number, customerId?: string) {

@@ -5,13 +5,23 @@ import { Org } from './pages/Pages';
 import { Matters } from './pages/Matters';
 import { Audits } from './pages/Audits';
 import { Customers } from './pages/Customers';
-import { Finance } from './pages/Finance';
-import { MallManagement, LegacyImport } from './pages/MallManagement';
+import { LegacyImport } from './pages/MallManagement';
 import './crm.css';
 
 function LegacyCustomers() {
   const { search, hash } = useLocation();
   return <Navigate replace to={{ pathname: '/customers', search, hash }} />;
+}
+
+function LegacyMall() {
+  const { search, hash } = useLocation();
+  const params = new URLSearchParams(search);
+  const tab = params.get('tab');
+  // 原商城会员视图已并入客户档案，不再作为独立标签保留。
+  if (!tab || !['orders', 'import', 'batches'].includes(tab)) params.delete('tab');
+  if (params.get('tab') !== 'import') params.delete('batch');
+  const query = params.toString();
+  return <Navigate replace to={{ pathname: '/customers', search: query ? '?' + query : '', hash }} />;
 }
 
 export default function App() {
@@ -23,13 +33,11 @@ export default function App() {
         <Route path="/org" element={<Layout><Org /></Layout>} />
         <Route path="/matters" element={<Layout><Matters /></Layout>} />
         <Route path="/audits" element={<Layout><Audits /></Layout>} />
-        <Route path="/benefits" element={<Navigate replace to="/customers?tab=benefits" />} />
-        <Route path="/finance" element={<Layout><Finance /></Layout>} />
-        <Route path="/offline-finance" element={<Navigate replace to="/finance" />} />
+        <Route path="/benefits" element={<Navigate replace to="/customers" />} />
         <Route path="/customers" element={<Layout><Customers /></Layout>} />
         <Route path="/crm/customers" element={<LegacyCustomers />} />
         <Route path="/customer-audits" element={<Navigate replace to="/audits?tab=customers" />} />
-        <Route path="/mall" element={<Layout><MallManagement /></Layout>} />
+        <Route path="/mall" element={<LegacyMall />} />
         <Route path="/mall-imports" element={<LegacyImport />} />
         <Route path="/" element={<Navigate to="/login" />} />
         <Route path="*" element={<NotFound />} />
