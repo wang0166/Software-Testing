@@ -6,13 +6,22 @@ const dateTime = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', d
 export function formatFen(value: number) {
   return currency.format(value / 100);
 }
+// 商城模板字段缺值统一显示「—」，不推算、不用其他字段补齐。
+export function templateText(value?: string | null) {
+  return value == null || value.trim() === '' ? '—' : value;
+}
+// 原文（如会员备注）保留首尾空格便于核对；空串/未返回显示「—」，仅空白给出明确提示。
+export function originalText(value?: string | null) {
+  if (value == null || value === '') return '—';
+  if (value.trim() === '') return '（仅空格）';
+  return value;
+}
+export function TemplateText({ value }: { value?: string | null }) {
+  return <span style={{ whiteSpace: 'pre-wrap' }}>{originalText(value)}</span>;
+}
 export function formatCrmTime(value: string) {
   const instant = new Date(value);
   return Number.isNaN(instant.getTime()) ? value : dateTime.format(instant);
-}
-export function localMonth() {
-  const parts = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
-  return parts.find(part => part.type === 'year')!.value + '-' + parts.find(part => part.type === 'month')!.value;
 }
 export function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : '操作失败，请稍后重试';

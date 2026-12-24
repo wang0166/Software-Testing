@@ -44,8 +44,6 @@ const navigation = [
   { to: '/org', label: '组织管理', icon: 'org' },
   { to: '/matters', label: '事件纪', icon: 'matters' },
   { to: '/customers', label: '客户管理', icon: 'customers' },
-  { to: '/mall', label: '商城管理', icon: 'mall' },
-  { to: '/finance', label: '营收概览', icon: 'receipt' },
   { to: '/audits', label: '操作记录', icon: 'audit' },
 ] as const;
 

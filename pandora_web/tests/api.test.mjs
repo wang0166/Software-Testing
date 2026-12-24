@@ -759,3 +759,25 @@ test('停止自动测试后跳过后续业务请求，仍执行测试账号和�
   assert.equal(backend.state.matters.size, 1);
   assert.ok([...backend.state.users.values()].filter(row => row.username.startsWith('it_')).every(row => row.status === 'DISABLED'));
 });
+
+test('CRM 演示模式只保留示例数据且禁止上传，标准模式失败不回退演示', async () => {
+  setMockMode(true);
+  const customer = await request('/crm/customers/c-1001');
+  assert.equal(customer.name, '林溪');
+  assert.equal(customer.userName, '海风小铺');
+  const sample = await request('/crm/mall-imports?page=1&size=20');
+  assert.equal(sample.items.length, 1);
+  assert.equal(sample.items[0].id, 'demo-batch-1');
+  assert.equal(sample.items[0].total, 7);
+  const rows = await request('/crm/mall-imports/demo-batch-1/rows?status=READY&page=1&size=20');
+  assert.equal(rows.items.length, 3);
+  await assert.rejects(request('/crm/mall-imports', { method: 'POST', body: new FormData() }), /演示模式仅供查看示例数据，请切换标准模式进行实际导入/);
+  await assert.rejects(request('/crm/mall-imports/demo-batch-1/commit', { method: 'POST', body: '{}' }), /演示模式仅供查看示例数据，请切换标准模式进行实际导入/);
+
+  setMockMode(false);
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error('network'); };
+  await assert.rejects(request('/crm/mall-imports', { method: 'POST', body: new FormData() }), /网络异常/);
+  assert.equal(calls, 1);
+  assert.equal(getToken(), '');
+});

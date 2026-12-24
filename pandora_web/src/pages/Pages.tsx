@@ -129,27 +129,65 @@ function OrgTab() {
   if (companies.loading || departments.loading || teams.loading) return <Skeleton rows={4} />;
   if (companies.error || departments.error || teams.error) return <LoadError error={companies.error || departments.error || teams.error} retry={reload} />;
   return <>
-    <div className="pd-org-workspace"><section className="pd-card pd-departments"><div className="pd-card-head"><h3 className="pd-sub">部门 <span className="pd-count">{departments.data?.length ?? 0}</span></h3><div className="pd-actions"><button className="pd-btn text" onClick={reload}>刷新</button><button className="pd-btn text" disabled={!companyId} onClick={() => openCreate('department')}>新建部门</button></div></div>
-      {!companyId && <p className="pd-hint">公司归属信息尚未明确，暂时无法创建部门。</p>}
-      <button className={'pd-department-all ' + (!departmentFilter ? 'selected' : '')} aria-pressed={!departmentFilter} onClick={() => setDepartmentFilter('')}><Icon name="org" />全部部门<span>{teams.data?.length ?? 0} 个团队</span></button>
-      <div className="pd-department-list">{departments.data?.map(department => <div className={'pd-department-row ' + (departmentFilter === department.id ? 'selected' : '')} key={department.id}>
-        <div className="pd-department-main">
-          <button className="pd-department-select" title={department.name} aria-pressed={departmentFilter === department.id} onClick={() => setDepartmentFilter(department.id)}><span className="pd-department-glyph"><Icon name="org" /></span><b>{department.name}</b></button>
-          <button className="pd-btn text pd-department-intro" type="button" aria-label={`查看${department.name}介绍`} onClick={() => setDepartmentDetails(department.id)}>查看介绍</button>
+    <div className="pd-org-workspace">
+      <section className="pd-card pd-departments" aria-label="部门列表">
+        <div className="pd-card-head pd-departments-head">
+          <h3 className="pd-sub">部门 <span className="pd-count">{departments.data?.length ?? 0}</span></h3>
+          <button className="pd-icon-btn" type="button" title="刷新部门与团队" aria-label="刷新部门与团队" onClick={reload}><Icon name="refresh" /></button>
         </div>
-        <button className="pd-btn ghost pd-department-delete" aria-label={'删除部门' + department.name} title="删除部门" disabled={!!deleting} aria-busy={deleting === 'departments:' + department.id} onClick={() => remove('departments', department)}><Icon name="trash" /></button>
-      </div>)}</div>
-      {departments.data?.length === 0 && <Empty title="暂无部门" />}
-    </section><section className="pd-card pd-teams"><div className="pd-card-head"><div><h3 className="pd-sub">{departments.data?.find(unit => unit.id === departmentFilter)?.name ?? '全部团队'} <span className="pd-count">{visibleTeams.length}</span></h3><p className="pd-hint">选择团队，查看人员与组织归属</p></div><button className="pd-btn primary" disabled={!departments.data?.length} onClick={() => openCreate('team')}><Icon name="plus" />新建团队</button></div>
-      <div className="pd-scroll-x"><table className="pd-table"><thead><tr><th>团队</th><th>所属部门</th><th>介绍</th><th>操作</th></tr></thead><tbody>{visibleTeams.map(team => <tr key={team.id}><td>{team.name}</td><td>{departments.data?.find(unit => unit.id === team.parentId)?.name ?? '-'}</td><td>{team.description || '-'}</td><td><div className="pd-table-actions"><button className="pd-btn text" onClick={() => setSelectedTeam(team)}>查看人员</button><button className="pd-btn text danger" disabled={!!deleting} onClick={() => remove('teams', team)}>{deleting === 'teams:' + team.id ? '删除中…' : '删除'}</button></div></td></tr>)}</tbody></table></div>
-      {!visibleTeams.length && <Empty title={departmentFilter ? '该部门暂无团队' : '暂无团队'} />}
-    </section></div>
+        <button className="pd-btn primary pd-department-create" disabled={!companyId} onClick={() => openCreate('department')}><Icon name="plus" />新建部门</button>
+        {!companyId && <p className="pd-hint">公司归属信息尚未明确，暂时无法创建部门。</p>}
+        <button className={'pd-department-all ' + (!departmentFilter ? 'selected' : '')} aria-pressed={!departmentFilter} onClick={() => setDepartmentFilter('')}>
+          <span className="pd-department-glyph"><Icon name="org" /></span>
+          <b>全部部门</b>
+          <span className="pd-department-count">{teams.data?.length ?? 0} 个团队</span>
+        </button>
+        <div className="pd-department-list">{departments.data?.map(department => <div className={'pd-department-row ' + (departmentFilter === department.id ? 'selected' : '')} key={department.id}>
+          <button className="pd-department-select" title={department.name} aria-pressed={departmentFilter === department.id} onClick={() => setDepartmentFilter(department.id)}>
+            <span className="pd-department-glyph"><Icon name="org" /></span>
+            <b>{department.name}</b>
+          </button>
+          <div className="pd-department-tools">
+            <button className="pd-icon-btn" type="button" aria-label={`查看${department.name}介绍`} title="查看介绍" onClick={() => setDepartmentDetails(department.id)}><Icon name="info" /></button>
+            <button className="pd-icon-btn danger" type="button" aria-label={'删除部门' + department.name} title="删除部门" disabled={!!deleting} aria-busy={deleting === 'departments:' + department.id} onClick={() => remove('departments', department)}><Icon name="trash" /></button>
+          </div>
+        </div>)}</div>
+        {departments.data?.length === 0 && <Empty title="暂无部门" />}
+      </section>
+      <section className="pd-card pd-teams">
+        <div className="pd-card-head pd-teams-head">
+          <div>
+            <h3 className="pd-sub">{departments.data?.find(unit => unit.id === departmentFilter)?.name ?? '全部团队'} <span className="pd-count">{visibleTeams.length}</span></h3>
+            <p className="pd-hint">选择左侧部门可筛选团队，点击「查看人员」查看成员。</p>
+          </div>
+          <button className="pd-btn primary" disabled={!departments.data?.length} onClick={() => openCreate('team')}><Icon name="plus" />新建团队</button>
+        </div>
+        <div className="pd-scroll-x">
+          <table className="pd-table pd-org-table">
+            <thead><tr><th>团队</th><th>所属部门</th><th>介绍</th><th>操作</th></tr></thead>
+            <tbody>{visibleTeams.map(team => {
+              const parentName = departments.data?.find(unit => unit.id === team.parentId)?.name;
+              return <tr key={team.id}>
+                <td><b>{team.name}</b></td>
+                <td>{parentName ? <span className="pd-org-tag">{parentName}</span> : '—'}</td>
+                <td><span className="pd-org-desc">{team.description || '—'}</span></td>
+                <td><div className="pd-table-actions">
+                  <button className="pd-btn text" onClick={() => setSelectedTeam(team)}>查看人员</button>
+                  <button className="pd-btn text danger" disabled={!!deleting} onClick={() => remove('teams', team)}>{deleting === 'teams:' + team.id ? '删除中…' : '删除'}</button>
+                </div></td>
+              </tr>;
+            })}</tbody>
+          </table>
+        </div>
+        {!visibleTeams.length && <Empty title={departmentFilter ? '该部门暂无团队' : '暂无团队'} />}
+      </section>
+    </div>
     {departmentDetails && <DepartmentIntro key={departmentDetails.id} department={departmentDetails} onClose={() => setDepartmentDetails(null)} />}
     {selectedTeam && <Modal title={'团队人员 · ' + selectedTeam.name} onClose={() => setSelectedTeam(null)}>
       <p className="pd-hint">{departments.data?.find(d => d.id === selectedTeam.parentId)?.name ?? '未提供所属部门'} / {selectedTeam.name}</p>
       {supports('users') ? <TeamMembers key={selectedTeam.id} teamId={selectedTeam.id} /> : <Unavailable feature="团队成员查询" />}
     </Modal>}
-    {adding && <Modal title={adding === 'department' ? '新建部门' : '新建团队'} onClose={() => !pending.current && setAdding('')} footer={<button className="pd-btn primary" type="submit" form="organization-form" disabled={busy}>{busy ? '保存中…' : '保存'}</button>}>
+    {adding && <Modal title={adding === 'department' ? '新建部门' : '新建团队'} onClose={() => !pending.current && setAdding('')} footer={<><button className="pd-btn" type="button" disabled={busy} onClick={() => !pending.current && setAdding('')}>取消</button><button className="pd-btn primary" type="submit" form="organization-form" disabled={busy}>{busy ? '保存中…' : '保存'}</button></>}>
       <form id="organization-form" noValidate onSubmit={event => { event.preventDefault(); save(); }}>
         <fieldset className="pd-form-section pd-form" aria-label="组织资料" disabled={busy}>
           <label>名称<input className="pd-input" {...validation.field('name')} aria-label="组织名称" required value={draft.name} onChange={e => { setDraft({ ...draft, name: e.target.value }); setSaveError(''); setNameConflict(false); }} />{feedback('name')}</label>

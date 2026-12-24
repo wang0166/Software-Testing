@@ -3,6 +3,7 @@
 // 分页 data: {"items":[],"page":1,"size":20,"total":0}
 // HTTP 状态码表达协议层结果，code 是稳定业务错误码（40001/40101/40103/40301/40901...）
 // 服务端从令牌识别用户，前端任何筛选都不能扩大可见范围
+import { demoCrmRequest } from './demoCrm';
 export interface Envelope<T> { code: number; message: string; data: T }
 export interface PageData<T> { items: T[]; page: number; size: number; total: number }
 
@@ -113,6 +114,8 @@ function checkSession(res: Response, publicAuth: boolean, body?: Envelope<unknow
 
 /** 统一请求：带 Bearer、解包 data、HTTP+code 双重判错 */
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  // 仅开发环境主动选择的演示模式：客户与商城接口返回本地示例数据，不访问服务器。
+  if (isMock() && path.startsWith('/crm')) return demoCrmRequest(path, init) as T;
   const { res, publicAuth } = await send(path, init);
   const body = await parse(res);
   const details = body?.data;
