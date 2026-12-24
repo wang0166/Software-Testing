@@ -81,6 +81,8 @@ abstract class CrmGateway {
       String businessCreditCode = '',
       String duplicateOverrideReason = '',
       String duplicateCheckPhone = ''});
+  Future<void> requestCustomerChange(UserProfile user, String customerId,
+      {required String name, required String business, required String remark});
   Future<CrmCustomer> updateCustomer(UserProfile user, String customerId,
       {required String name,
       required String category,
@@ -647,18 +649,8 @@ class DemoCrmGateway implements CrmGateway {
       throw const AppFailure('当前账号没有客户档案访问权限');
     }
     return _customers.where((c) {
-      if (c.sensitive && !access.sensitiveCustomers) {
-        return false;
-      }
-      if (user.role == 'FOUNDER' || user.permissions.contains('CRM_ALL_READ')) {
+      if (user.role.toUpperCase() == 'FOUNDER') {
         return true;
-      }
-      if (user.role == 'DEPT_MANAGER') {
-        return c.departmentId == user.departmentId;
-      }
-      if (user.role == 'TEAM_LEADER') {
-        return c.ownerIds.contains(user.id) ||
-            (c.teamId != 0 && c.teamId == user.teamId);
       }
       // Operational staff can view only records assigned to themselves.
       return c.ownerIds.contains(user.id);
@@ -810,6 +802,15 @@ class DemoCrmGateway implements CrmGateway {
     _record(user, item.id, '新增档案',
         '创建客户资料${duplicateOverrideReason.trim().isEmpty ? '' : '；重复建档原因：${duplicateOverrideReason.trim()}'}');
     return item;
+  }
+
+  @override
+  Future<void> requestCustomerChange(UserProfile user, String customerId,
+      {required String name,
+      required String business,
+      required String remark}) async {
+    _authorizedCustomer(user, customerId);
+    throw const AppFailure('演示模式不提交真实审批，请连接后端');
   }
 
   @override
@@ -1080,8 +1081,8 @@ class DemoCrmGateway implements CrmGateway {
           ownerName: activity.ownerName));
     }
     final now = chinaNow;
-    final cutoff =
-        DateTime(now.year, now.month, now.day).add(const Duration(days: 30));
+    final cutoff = DateTime(now.year, now.month, now.day)
+        .add(const Duration(days: CrmFollowUpReminder.reminderDays));
     rows.removeWhere((item) {
       final due = DateTime.tryParse(item.dueDate);
       return due == null ||
@@ -2065,6 +2066,9 @@ class ApiCrmGateway implements CrmGateway {
   @override
   Future<CrmCustomer> linkSource(
       UserProfile user, String customerId, String type, String sourceId) async {
+    if (!CrmAccess.forUser(user).linkSources) {
+      throw const AppFailure('当前账号无此操作权限');
+    }
     final result = await _request('POST', '${_customerPath(customerId)}/links',
         data: {'type': type, 'sourceId': sourceId});
     if (textOf(mapOf(result)['id']) != customerId) {
@@ -2076,6 +2080,9 @@ class ApiCrmGateway implements CrmGateway {
   @override
   Future<CrmCustomer> assignOwner(
       UserProfile user, String customerId, int ownerId) async {
+    if (!CrmAccess.forUser(user).assignOwners) {
+      throw const AppFailure('当前账号无此操作权限');
+    }
     final result = await _request('PUT', '${_customerPath(customerId)}/owner',
         data: {'ownerId': ownerId});
     if (textOf(mapOf(result)['id']) != customerId) {
@@ -2088,6 +2095,9 @@ class ApiCrmGateway implements CrmGateway {
   Future<CrmCustomer> assignOwners(
       UserProfile user, String customerId, List<int> ownerIds,
       {String handoverNote = ''}) async {
+    if (!CrmAccess.forUser(user).assignOwners) {
+      throw const AppFailure('当前账号无此操作权限');
+    }
     final ids = ownerIds.toSet().toList();
     if (ids.isEmpty || ids.any((id) => id <= 0)) {
       throw const AppFailure('请至少选择一位负责人');
@@ -2202,7 +2212,12 @@ class ApiCrmGateway implements CrmGateway {
     });
     final result = _page(data, CrmCustomer.fromJson, page, size);
     return CrmPage(
-      items: result.items.map((item) => _customerForUser(user, item)).toList(),
+      items: result.items
+          .where((item) =>
+              user.role.toUpperCase() == 'FOUNDER' ||
+              item.ownerIds.contains(user.id))
+          .map((item) => _customerForUser(user, item))
+          .toList(),
       total: result.total,
       hasMore: result.hasMore,
     );
@@ -2249,6 +2264,19 @@ class ApiCrmGateway implements CrmGateway {
   }
 
   @override
+  Future<void> requestCustomerChange(UserProfile user, String customerId,
+      {required String name,
+      required String business,
+      required String remark}) async {
+    final result = await _request(
+        'POST', '${_customerPath(customerId)}/change-requests',
+        data: {'name': name, 'business': business, 'remark': remark});
+    if (textOf(mapOf(result)['id']).isEmpty) {
+      throw const AppFailure('服务器未确认审批申请，请联系后端核实');
+    }
+  }
+
+  @override
   Future<CrmCustomer> updateCustomer(UserProfile user, String customerId,
       {required String name,
       required String category,
@@ -2259,14 +2287,13 @@ class ApiCrmGateway implements CrmGateway {
       required String linkedTicketCardId,
       required String remark,
       String businessCreditCode = ''}) async {
+    if (!CrmAccess.forUser(user).editCustomers) {
+      throw const AppFailure('只有创始人可以直接修改客户资料');
+    }
     final data = <String, dynamic>{
       'name': name,
       'category': category,
       'business': business,
-      'memberTier': tier,
-      'memberExpiresAt': memberExpiresAt.isEmpty ? null : memberExpiresAt,
-      'linkedMallMemberId': linkedMallMemberId,
-      'linkedTicketCardId': linkedTicketCardId,
       'remark': remark,
     };
     if (CrmAccess.forUser(user).sensitiveCustomers) {
@@ -2376,8 +2403,10 @@ class ApiCrmGateway implements CrmGateway {
   @override
   Future<List<CrmFollowUpReminder>> followUpReminders(UserProfile user) async {
     try {
-      final result = await _request('GET', '/crm/follow-ups/reminders',
-          query: {'scope': 'authorized', 'days': '30'});
+      final result = await _request('GET', '/crm/follow-ups/reminders', query: {
+        'scope': 'authorized',
+        'days': '${CrmFollowUpReminder.reminderDays}'
+      });
       final rows = result is List ? result : mapOf(result)['items'];
       if (rows is! List) throw const AppFailure('服务器未返回跟进提醒');
       final items = rows.map(CrmFollowUpReminder.fromJson).toList();
@@ -2388,7 +2417,7 @@ class ApiCrmGateway implements CrmGateway {
           DateTime.tryParse(item.dueDate) == null)) {
         throw const AppFailure('跟进提醒数据格式不完整');
       }
-      return items;
+      return items.where((item) => item.isDueSoon).toList();
     } on AppFailure catch (error) {
       if (!error.message.contains('二期接口尚未部署')) rethrow;
       final reminders = <CrmFollowUpReminder>[];
@@ -2421,7 +2450,7 @@ class ApiCrmGateway implements CrmGateway {
         if (!customersPage.hasMore) break;
       }
       reminders.sort((a, b) => a.dueDate.compareTo(b.dueDate));
-      return reminders;
+      return reminders.where((item) => item.isDueSoon).toList();
     }
   }
 
@@ -2502,6 +2531,9 @@ class ApiCrmGateway implements CrmGateway {
   @override
   Future<CrmBenefit> consumeBenefit(UserProfile user, String benefitId,
       {String activityTitle = '', String note = ''}) async {
+    if (!CrmAccess.forUser(user).redeemBenefits) {
+      throw const AppFailure('当前账号无此操作权限');
+    }
     final result = await _request(
         'POST', '/crm/benefits/${Uri.encodeComponent(benefitId)}/redeem',
         data: {'activityTitle': activityTitle, 'note': note});

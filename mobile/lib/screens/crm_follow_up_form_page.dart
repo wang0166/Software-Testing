@@ -112,12 +112,14 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
     final user = widget.app.user!;
     try {
       final members = await widget.app.repo.companyMembers();
-      final eligible = members.where((employee) =>
-          employee.isActive &&
-          employee.id != user.id &&
-          employee.departmentId == widget.customer.departmentId &&
-          (!const {'TEAM_LEADER', 'EMPLOYEE'}.contains(user.role) ||
-              (user.teamId != null && employee.teamId == user.teamId))).toList();
+      final eligible = members
+          .where((employee) =>
+              employee.isActive &&
+              employee.id != user.id &&
+              employee.departmentId == widget.customer.departmentId &&
+              (!const {'TEAM_LEADER', 'EMPLOYEE'}.contains(user.role) ||
+                  (user.teamId != null && employee.teamId == user.teamId)))
+          .toList();
       if (!mounted) return;
       setState(() {
         _staff = eligible;
@@ -166,7 +168,6 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
     if (picked == null || !mounted) return;
     setState(() => _nextDate = _dateLabel(picked));
   }
-
 
   void _save() {
     // This page only validates and returns a draft; the parent page performs
@@ -227,8 +228,10 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
   Widget build(BuildContext context) {
     final editing = widget.initial != null;
     final user = widget.app.user!;
-    final selectedHistorical = _selected.where((id) =>
-        id != user.id && !_staff.any((employee) => employee.id == id)).toList();
+    final selectedHistorical = _selected
+        .where((id) =>
+            id != user.id && !_staff.any((employee) => employee.id == id))
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: Text(editing ? '编辑客户跟进' : '新增客户跟进')),
@@ -251,11 +254,9 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
                 key: const Key('crm_followup_title'),
                 controller: _title,
                 maxLength: 100,
-                decoration: const InputDecoration(
-                    hintText: '例如：企业年会需求沟通'),
-                validator: (value) => (value?.trim().length ?? 0) < 2
-                    ? '请填写至少 2 个字符的跟进主题'
-                    : null,
+                decoration: const InputDecoration(hintText: '例如：企业年会需求沟通'),
+                validator: (value) =>
+                    (value?.trim().length ?? 0) < 2 ? '请填写至少 2 个字符的跟进主题' : null,
               ),
               const SizedBox(height: 14),
               _fieldLabel('跟进方式'),
@@ -263,10 +264,11 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
                 initialValue: _method,
                 isExpanded: true,
                 items: CrmFollowUpNote.methods
-                    .map((value) => DropdownMenuItem(
-                        value: value, child: Text(value)))
+                    .map((value) =>
+                        DropdownMenuItem(value: value, child: Text(value)))
                     .toList(),
-                onChanged: (value) => setState(() => _method = value ?? _method),
+                onChanged: (value) =>
+                    setState(() => _method = value ?? _method),
               ),
               const SizedBox(height: 14),
               _fieldLabel('跟进状态'),
@@ -279,7 +281,8 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
                   DropdownMenuItem(value: 'COMPLETED', child: Text('已完成')),
                   DropdownMenuItem(value: 'CANCELLED', child: Text('已取消')),
                 ],
-                onChanged: (value) => setState(() => _status = value ?? _status),
+                onChanged: (value) =>
+                    setState(() => _status = value ?? _status),
               ),
               const SizedBox(height: 14),
               _fieldLabel('跟进日期'),
@@ -298,9 +301,8 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
                 maxLines: 7,
                 decoration: const InputDecoration(
                     hintText: '记录客户需求、沟通过程、预算范围、关键决策人及待确认事项'),
-                validator: (value) => (value ?? '').trim().isEmpty
-                    ? '请填写沟通内容'
-                    : null,
+                validator: (value) =>
+                    (value ?? '').trim().isEmpty ? '请填写沟通内容' : null,
               ),
               const SizedBox(height: 14),
               _fieldLabel('客户反馈 / 意向（选填）'),
@@ -309,18 +311,19 @@ class _CrmFollowUpFormPageState extends State<CrmFollowUpFormPage> {
                 controller: _feedback,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(
-                    hintText: '记录客户意见、购买意向、预算或异议'),
+                decoration:
+                    const InputDecoration(hintText: '记录客户意见、购买意向、预算或异议'),
               ),
               const SizedBox(height: 14),
               _fieldLabel('下次跟进计划（选填）'),
+              const Text('选择日期后，临近3天、当天及逾期未完成的计划会进入客户跟进提醒。'),
               TextFormField(
                 key: const Key('crm_followup_next_plan'),
                 controller: _nextPlan,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(
-                    hintText: '明确下一步动作、负责人和需要准备的资料'),
+                decoration:
+                    const InputDecoration(hintText: '明确下一步动作、负责人和需要准备的资料'),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(

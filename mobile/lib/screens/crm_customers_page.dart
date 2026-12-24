@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lpinyin/lpinyin.dart';
 import '../core/app_state.dart';
 import '../core/theme.dart';
 import '../crm/crm_models.dart';
@@ -17,6 +18,19 @@ class CrmCustomersPage extends StatefulWidget {
 
 class _CrmCustomersPageState extends State<CrmCustomersPage> {
   final _search = TextEditingController();
+  String _letter = '';
+  static const _alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#';
+  String _initial(CrmCustomer customer) {
+    final name = customer.name.trim();
+    if (name.isEmpty) return '#';
+    final first = name.substring(0, 1).toUpperCase();
+    if (RegExp(r'^[A-Z]$').hasMatch(first)) return first;
+    final phonetic = PinyinHelper.getPinyin(name).toUpperCase();
+    return phonetic.isNotEmpty && RegExp(r'^[A-Z]').hasMatch(phonetic)
+        ? phonetic.substring(0, 1)
+        : '#';
+  }
+
   Future<CrmRevenueSummary>? _revenueFuture;
   Future<List<CrmFollowUpReminder>>? _remindersFuture;
   Future<List<CrmCandidate>>? _ownerOptionsFuture;
@@ -48,8 +62,10 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
     if (access.customers) {
       _remindersFuture =
           widget.app.crmGateway.followUpReminders(widget.app.user!);
-      _ownerOptionsFuture =
-          widget.app.crmGateway.ownerOptions(widget.app.user!);
+      if (access.assignOwners) {
+        _ownerOptionsFuture =
+            widget.app.crmGateway.ownerOptions(widget.app.user!);
+      }
       _fetch(reset: true);
     }
   }
@@ -73,6 +89,7 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
     setState(() {
       if (reset) {
         _items.clear();
+        _letter = '';
         _page = 0;
         _total = 0;
         _hasMore = true;
@@ -123,7 +140,9 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
                     CrmAccess.forUser(widget.app.user).sensitiveCustomers,
               )),
     );
-    if (values == null || !mounted) return;
+    if (values == null || !mounted) {
+      return;
+    }
 
     var duplicateReason = '';
     var nameOnlyDuplicateCheck = false;
@@ -151,7 +170,9 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
           final found = await widget.app.crmGateway.customers(widget.app.user!,
               search: values['name'] ?? '', page: page, size: 50);
           foundRows.addAll(found.items);
-          if (!found.hasMore) break;
+          if (!found.hasMore) {
+            break;
+          }
         }
         matches = foundRows
             .where((item) =>
@@ -170,7 +191,9 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
         return;
       }
     }
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     final needsManualCheck = nameOnlyDuplicateCheck &&
         ((values['primaryContactPhone'] ?? '').trim().isNotEmpty ||
             (values['businessCreditCode'] ?? '').trim().isNotEmpty);
@@ -181,7 +204,9 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
                 matches: matches,
                 nameOnlyCheck: needsManualCheck,
               )));
-      if (reason == null || !mounted) return;
+      if (reason == null || !mounted) {
+        return;
+      }
       duplicateReason = reason;
     }
 
@@ -233,7 +258,9 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
         }
       }
     }
-    if (!mounted) return;
+    if (!mounted) {
+      return;
+    }
     final followUpWarnings = <String>[
       if (contactWarning != null) contactWarning,
       if (nameOnlyDuplicateCheck &&
@@ -257,16 +284,162 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
     await _fetch(reset: true);
   }
 
-  Widget _filterChip(String title, String value) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-            label: Text(title),
-            selected: _category == value,
-            onSelected: (_) {
-              _category = value;
-              _fetch(reset: true);
-            }),
+  Widget _filterMenu(String id, String title, String value,
+      Map<String, String> choices, ValueChanged<String> change,
+      {Map<String, String> short = const {}, bool failed = false}) {
+    final selected = value.isNotEmpty;
+    final caption = selected ? (short[value] ?? choices[value] ?? '已选') : title;
+    final color = selected ? Palette.primary : Palette.deep;
+    return Expanded(
+        flex: id == 'owner' ? 12 : 10,
+        child: PopupMenuButton<String>(
+          key: ValueKey<String>('crm_filter_$id'),
+          position: PopupMenuPosition.under,
+          tooltip: '$title · ${choices[value] ?? caption}',
+          initialValue: value,
+          onSelected: (next) {
+            if (next == value) {
+              return;
+            }
+            change(next);
+            _fetch(reset: true);
+          },
+          itemBuilder: (_) => [
+            if (failed)
+              const PopupMenuItem<String>(
+                  enabled: false, child: Text('负责人列表加载失败')),
+            for (final item in choices.entries)
+              CheckedPopupMenuItem<String>(
+                  value: item.key,
+                  checked: item.key == value,
+                  child: Text(item.value)),
+          ],
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+                color: selected ? Palette.rose : null,
+                borderRadius: BorderRadius.circular(12)),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Flexible(
+                  child: Text(caption,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: color))),
+              Icon(failed ? Icons.error_outline : Icons.arrow_drop_down,
+                  size: 16, color: failed ? Palette.coral : color),
+            ]),
+          ),
+        ));
+  }
+
+  Widget _filterBar() => FutureBuilder<List<CrmCandidate>>(
+        future: _ownerOptionsFuture,
+        builder: (context, snapshot) {
+          final owners = <String, String>{'': '全部负责人'};
+          for (final item in snapshot.data ?? const <CrmCandidate>[]) {
+            final id = int.tryParse(item.id);
+            if (id != null) {
+              owners[id.toString()] = item.label;
+            }
+          }
+          return LayoutBuilder(builder: (context, constraints) {
+            final scaled = MediaQuery.textScalerOf(context).scale(13);
+            final minimum = (scaled * 16 + 100).ceilToDouble();
+            final width =
+                constraints.maxWidth < minimum ? minimum : constraints.maxWidth;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                  width: width,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: Palette.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Palette.divider)),
+                    child: Row(key: const Key('crm_filters_row'), children: [
+                      _filterMenu(
+                          'category',
+                          '类型',
+                          _category,
+                          const {
+                            '': '全部客户',
+                            'PERSON': '个人客户',
+                            'COMPANY': '企业客户'
+                          },
+                          (v) => _category = v,
+                          short: const {'PERSON': '个人', 'COMPANY': '企业'}),
+                      _filterMenu(
+                          'business',
+                          '业务',
+                          _business,
+                          {
+                            for (final v in _businesses)
+                              (v == '全部业务' ? '' : v): v
+                          },
+                          (v) => _business = v,
+                          short: const {
+                            '会员服务': '会员',
+                            '线上商城': '商城',
+                            '演出活动': '演出',
+                            '高端私宴': '私宴',
+                            '企业参访': '参访',
+                            '线下沙龙': '沙龙'
+                          }),
+                      _filterMenu(
+                          'owner',
+                          '负责人',
+                          _ownerFilter?.toString() ?? '',
+                          owners,
+                          (v) => _ownerFilter = int.tryParse(v),
+                          failed: snapshot.hasError),
+                      _filterMenu(
+                          'status',
+                          '状态',
+                          _memberStatusFilter,
+                          const {
+                            '': '全部会员/客户状态',
+                            'ACTIVE': '有效会员',
+                            'EXPIRED': '已过期',
+                            'INACTIVE': '非会员/未激活',
+                            'DISABLED': '已停用'
+                          },
+                          (v) => _memberStatusFilter = v,
+                          short: const {
+                            'ACTIVE': '有效',
+                            'EXPIRED': '过期',
+                            'INACTIVE': '非会员/未激活',
+                            'DISABLED': '停用'
+                          }),
+                      _filterMenu(
+                          'follow',
+                          '跟进',
+                          _followUpFilter,
+                          const {
+                            '': '全部跟进时间',
+                            '7': '近 7 天跟进',
+                            '30': '近 30 天跟进',
+                            '90': '近 90 天跟进',
+                            'NONE': '从未跟进'
+                          },
+                          (v) => _followUpFilter = v,
+                          short: const {
+                            '7': '7天',
+                            '30': '30天',
+                            '90': '90天',
+                            'NONE': '未跟进'
+                          }),
+                    ]),
+                  )),
+            );
+          });
+        },
       );
+
   Widget _header(CrmAccess access) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const SizedBox(height: 2),
@@ -370,111 +543,8 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
           ],
         ]),
         const SizedBox(height: 9),
-        SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              _filterChip('全部', ''),
-              _filterChip('个人客户', 'PERSON'),
-              _filterChip('企业客户', 'COMPANY'),
-            ])),
-        Row(children: [
-          const Text('业务类型',
-              style: TextStyle(fontSize: 12, color: Palette.muted)),
-          const SizedBox(width: 8),
-          Expanded(
-              child: DropdownButton<String>(
-                  value: _business,
-                  isExpanded: true,
-                  underline: const SizedBox.shrink(),
-                  items: _businesses
-                      .map((v) => DropdownMenuItem(
-                          value: v == '全部业务' ? '' : v,
-                          child: Text(v, style: const TextStyle(fontSize: 12))))
-                      .toList(),
-                  onChanged: (v) {
-                    _business = v ?? '';
-                    _fetch(reset: true);
-                  })),
-        ]),
-        const SizedBox(height: 4),
-        FutureBuilder<List<CrmCandidate>>(
-            future: _ownerOptionsFuture,
-            builder: (context, snapshot) {
-              final options = snapshot.data ?? const <CrmCandidate>[];
-              final ids = options
-                  .map((item) => int.tryParse(item.id))
-                  .whereType<int>()
-                  .toSet();
-              final selected =
-                  _ownerFilter != null && ids.contains(_ownerFilter)
-                      ? _ownerFilter
-                      : null;
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (snapshot.hasError)
-                      const Text('负责人筛选列表暂不可用',
-                          style: TextStyle(fontSize: 11, color: Palette.coral)),
-                    Row(children: [
-                      const Text('负责人',
-                          style: TextStyle(fontSize: 12, color: Palette.muted)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: DropdownButton<int?>(
-                              value: selected,
-                              isExpanded: true,
-                              underline: const SizedBox.shrink(),
-                              items: [
-                                const DropdownMenuItem<int?>(
-                                    value: null, child: Text('全部负责人')),
-                                for (final item in options)
-                                  if (int.tryParse(item.id) != null)
-                                    DropdownMenuItem<int?>(
-                                        value: int.parse(item.id),
-                                        child: Text(item.label))
-                              ],
-                              onChanged: (value) {
-                                _ownerFilter = value;
-                                _fetch(reset: true);
-                              })),
-                    ]),
-                  ]);
-            }),
-        Row(children: [
-          Expanded(
-              child: DropdownButton<String>(
-                  value: _memberStatusFilter,
-                  isExpanded: true,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(value: '', child: Text('全部会员/客户状态')),
-                    DropdownMenuItem(value: 'ACTIVE', child: Text('有效会员')),
-                    DropdownMenuItem(value: 'EXPIRED', child: Text('已过期')),
-                    DropdownMenuItem(value: 'INACTIVE', child: Text('非会员/未激活')),
-                    DropdownMenuItem(value: 'DISABLED', child: Text('已停用')),
-                  ],
-                  onChanged: (value) {
-                    _memberStatusFilter = value ?? '';
-                    _fetch(reset: true);
-                  })),
-          const SizedBox(width: 12),
-          Expanded(
-              child: DropdownButton<String>(
-                  value: _followUpFilter,
-                  isExpanded: true,
-                  underline: const SizedBox.shrink(),
-                  items: const [
-                    DropdownMenuItem(value: '', child: Text('全部跟进时间')),
-                    DropdownMenuItem(value: '7', child: Text('近 7 天跟进')),
-                    DropdownMenuItem(value: '30', child: Text('近 30 天跟进')),
-                    DropdownMenuItem(value: '90', child: Text('近 90 天跟进')),
-                    DropdownMenuItem(value: 'NONE', child: Text('从未跟进')),
-                  ],
-                  onChanged: (value) {
-                    _followUpFilter = value ?? '';
-                    _fetch(reset: true);
-                  })),
-        ]),
+        _filterBar(),
+        const SizedBox(height: 8),
         FutureBuilder<List<CrmFollowUpReminder>>(
             future: _remindersFuture,
             builder: (context, snapshot) {
@@ -502,7 +572,9 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
                   ),
                 );
               }
-              final reminders = snapshot.data ?? const <CrmFollowUpReminder>[];
+              final reminders = (snapshot.data ?? const <CrmFollowUpReminder>[])
+                  .where((item) => item.isDueSoon)
+                  .toList();
               final overdue =
                   reminders.where((item) => item.bucket == 'OVERDUE').length;
               final today =
@@ -517,7 +589,7 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
                         color: Palette.primary),
                     title: const Text('客户跟进提醒',
                         style: TextStyle(fontWeight: FontWeight.w800)),
-                    subtitle: Text('逾期 $overdue · 今日 $today · 未来 $upcoming'),
+                    subtitle: Text('逾期 $overdue · 今日 $today · 未来3天 $upcoming'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -581,48 +653,99 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
           child: Padding(
               padding: EdgeInsets.all(30), child: Text('当前账号没有客户档案访问权限')));
     }
-    return RefreshIndicator(
-        onRefresh: () => _fetch(reset: true),
-        child: ListView.builder(
-          key: const Key('crm_customer_list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
-          itemCount: _items.length + 2,
-          itemBuilder: (context, index) {
-            if (index == 0) {
-              return _header(access);
-            }
-            if (index <= _items.length) {
-              return _row(_items[index - 1]);
-            }
-            if (_loading) {
-              return const Padding(
-                  padding: EdgeInsets.all(25),
-                  child: Center(child: CircularProgressIndicator()));
-            }
-            if (_error != null) {
-              return Column(children: [
-                Text('客户列表暂不可用：$_error',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Palette.coral)),
-                TextButton(
-                    onPressed: () => _fetch(reset: _page == 0),
-                    child: const Text('重试')),
-              ]);
-            }
-            if (_items.isEmpty) {
-              return const Center(
-                  child: Padding(
-                      padding: EdgeInsets.all(28), child: Text('暂无符合条件的客户')));
-            }
-            if (!_hasMore) {
-              return const Center(
-                  child: Padding(
-                      padding: EdgeInsets.all(16), child: Text('已显示全部结果')));
-            }
-            return TextButton(
-                onPressed: () => _fetch(), child: const Text('加载更多客户'));
-          },
-        ));
+    final visible =
+        _items.where((c) => _letter.isEmpty || _initial(c) == _letter).toList()
+          ..sort((a, b) {
+            final group = _alphabet
+                .indexOf(_initial(a))
+                .compareTo(_alphabet.indexOf(_initial(b)));
+            return group != 0
+                ? group
+                : PinyinHelper.getPinyin(a.name)
+                    .compareTo(PinyinHelper.getPinyin(b.name));
+          });
+    return Row(children: [
+      Expanded(
+          child: RefreshIndicator(
+              onRefresh: () => _fetch(reset: true),
+              child: ListView.builder(
+                key: const Key('crm_customer_list'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 110),
+                itemCount: visible.length + 2,
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return _header(access);
+                  }
+                  if (index <= visible.length) {
+                    return _row(visible[index - 1]);
+                  }
+                  if (_loading) {
+                    return const Padding(
+                        padding: EdgeInsets.all(25),
+                        child: Center(child: CircularProgressIndicator()));
+                  }
+                  if (_error != null) {
+                    return Column(children: [
+                      Text('客户列表暂不可用：$_error',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Palette.coral)),
+                      TextButton(
+                          onPressed: () => _fetch(reset: _page == 0),
+                          child: const Text('重试')),
+                    ]);
+                  }
+                  if (visible.isEmpty && !_hasMore) {
+                    return const Center(
+                        child: Padding(
+                            padding: EdgeInsets.all(28),
+                            child: Text('暂无符合条件的客户')));
+                  }
+                  if (!_hasMore) {
+                    return const Center(
+                        child: Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Text('已显示全部结果')));
+                  }
+                  return TextButton(
+                      onPressed: () => _fetch(), child: const Text('加载更多客户'));
+                },
+              ))),
+      SizedBox(
+          width: 25,
+          child: LayoutBuilder(builder: (context, constraints) {
+            return SingleChildScrollView(
+                child: Column(children: [
+              for (final letter in ['全部', ..._alphabet.split('')])
+                InkWell(
+                    onTap: () async {
+                      setState(() => _letter = letter == '全部' ? '' : letter);
+                      if (_letter.isNotEmpty) {
+                        final epoch = _epoch;
+                        while (mounted &&
+                            epoch == _epoch &&
+                            _letter == letter &&
+                            _hasMore &&
+                            !_loading &&
+                            _error == null) {
+                          await _fetch();
+                        }
+                      }
+                    },
+                    child: SizedBox(
+                        height: (constraints.maxHeight / 28)
+                            .clamp(15.0, 24.0)
+                            .toDouble(),
+                        child: Center(
+                            child: Text(letter,
+                                style: TextStyle(
+                                    fontSize: 10,
+                                    color: (_letter == letter ||
+                                            (_letter.isEmpty && letter == '全部'))
+                                        ? Palette.primary
+                                        : Palette.muted))))),
+            ]));
+          })),
+    ]);
   }
 }

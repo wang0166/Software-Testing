@@ -49,6 +49,7 @@ class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
           customer: resolvedCustomer,
         ),
       ));
+      if (mounted) await _refresh();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -127,7 +128,9 @@ class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
                   ),
                 );
               }
-              final rows = snapshot.data ?? const <CrmFollowUpReminder>[];
+              final rows = (snapshot.data ?? const <CrmFollowUpReminder>[])
+                  .where((item) => item.isDueSoon)
+                  .toList();
               final overdue =
                   rows.where((item) => item.bucket == 'OVERDUE').length;
               final today = rows.where((item) => item.bucket == 'TODAY').length;
@@ -143,12 +146,12 @@ class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
                           const SizedBox(width: 8),
                           _count('今日', today, Palette.primary),
                           const SizedBox(width: 8),
-                          _count('未来 30 天', upcoming, Palette.deep),
+                          _count('未来 3 天', upcoming, Palette.deep),
                         ])),
                     const TabBar(tabs: [
                       Tab(text: '逾期'),
                       Tab(text: '今日'),
-                      Tab(text: '未来')
+                      Tab(text: '即将到期')
                     ]),
                     Expanded(
                         child: TabBarView(children: [

@@ -11,8 +11,7 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
-  testWidgets('离开公司再返回时保留顶部频道选择和横向滚动位置',
-      (tester) async {
+  testWidgets('离开公司再返回时保留顶部频道选择和横向滚动位置', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -68,8 +67,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('公司内部切换频道后保留客户 CRM 的筛选状态',
-      (tester) async {
+  testWidgets('公司内部切换频道后保留客户 CRM 的筛选状态', (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -85,13 +83,21 @@ void main() {
     await tester.tap(crmTab);
     await tester.pumpAndSettle();
 
-    final enterpriseFilter = find.widgetWithText(ChoiceChip, '企业客户');
+    final enterpriseFilter = find.byKey(const Key('crm_filter_category'));
     expect(enterpriseFilter, findsOneWidget);
     await tester.ensureVisible(enterpriseFilter);
     await tester.pumpAndSettle();
+    final y = tester.getCenter(enterpriseFilter).dy;
+    for (final id in ['business', 'owner', 'status', 'follow']) {
+      expect(tester.getCenter(find.byKey(Key('crm_filter_$id'))).dy,
+          closeTo(y, 1));
+    }
     await tester.tap(enterpriseFilter);
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(enterpriseFilter).selected, isTrue);
+    await tester.tap(find.text('企业客户').last);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: enterpriseFilter, matching: find.text('企业')),
+        findsOneWidget);
 
     final statsTab = find.byKey(const Key('company_tab_3'));
     await tester.ensureVisible(statsTab);
@@ -104,7 +110,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CrmCustomersPage), findsOneWidget);
-    expect(tester.widget<ChoiceChip>(enterpriseFilter).selected, isTrue);
+    expect(find.descendant(of: enterpriseFilter, matching: find.text('企业')),
+        findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

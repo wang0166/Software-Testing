@@ -96,12 +96,14 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
     if (_writing) {
       return;
     }
+    final direct = CrmAccess.forUser(widget.app.user).editCustomers;
     final values =
         await Navigator.of(context).push<Map<String, String>>(MaterialPageRoute(
       builder: (_) => CrmCustomerFormPage(
           initial: _customer,
           editMembership: CrmAccess.forUser(widget.app.user).editMembership,
-          editBasic: CrmAccess.forUser(widget.app.user).editCustomers,
+          editBasic: true,
+          requestApproval: !direct,
           editSensitiveFields:
               CrmAccess.forUser(widget.app.user).sensitiveCustomers),
     ));
@@ -110,6 +112,18 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
     }
     setState(() => _writing = true);
     try {
+      if (!direct) {
+        await widget.app.crmGateway.requestCustomerChange(
+            widget.app.user!, _customer.id,
+            name: values['name']!,
+            business: values['business']!,
+            remark: values['remark']!);
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(const SnackBar(content: Text('已提交创始人审核')));
+        }
+        return;
+      }
       final updated = await widget.app.crmGateway.updateCustomer(
         widget.app.user!,
         _customer.id,
@@ -293,14 +307,8 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
     final orders = result.value ?? const <CrmMallOrder>[];
     final access = CrmAccess.forUser(widget.app.user);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('来源：线上商城 · 支付及退款状态由原系统维护',
+      const Text('来源：管理员端导入 · 移动端只读',
           style: TextStyle(fontSize: 12, color: Palette.muted)),
-      if (access.linkSources && _customer.linkedMallMemberId.isEmpty)
-        TextButton.icon(
-            key: const Key('crm_link_mall'),
-            onPressed: _writing ? null : () => _chooseSource('MALL'),
-            icon: const Icon(Icons.link),
-            label: const Text('关联商城会员')),
       if (!access.mallOrders)
         const Text('当前账号无订单明细权限', style: TextStyle(color: Palette.muted))
       else if (result.error != null)
@@ -331,13 +339,6 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
 
   Widget _buildTicketPass(_LoadResult<CrmTicketPass?> result) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (CrmAccess.forUser(widget.app.user).linkSources &&
-            _customer.linkedTicketCardId.isEmpty)
-          TextButton.icon(
-              key: const Key('crm_link_ticket'),
-              onPressed: _writing ? null : () => _chooseSource('TICKET'),
-              icon: const Icon(Icons.link),
-              label: const Text('关联演出年卡')),
         _ticketContents(result),
         if (result.value != null)
           const Text('年卡使用、续期由管理端及票务系统维护。',
@@ -586,57 +587,6 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
     );
   }
 
-  Future<void> _chooseSource(String type) async {
-    if (_writing) {
-      return;
-    }
-    final gateway = widget.app.crmGateway;
-    final user = widget.app.user!;
-    final id = _customer.id;
-    final label = type == 'MALL' ? '关联商城会员' : '关联演出年卡';
-    final candidate = await Navigator.of(context).push<CrmCandidate>(
-        MaterialPageRoute(
-            builder: (_) => _CrmCandidatePage(
-                title: label,
-                load: (search) =>
-                    gateway.candidates(user, id, type, search: search))));
-    if (candidate == null || !mounted || _writing) {
-      return;
-    }
-    final ok = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => _CrmCandidateConfirmPage(
-        title: label,
-        customer: _customer,
-        candidate: candidate,
-      ),
-    ));
-    if (ok != true || !mounted || _writing) {
-      return;
-    }
-    setState(() => _writing = true);
-    try {
-      final updated = await gateway.linkSource(user, id, type, candidate.id);
-      if (!mounted) {
-        return;
-      }
-      setState(() {
-        _customer = updated;
-        _reload();
-      });
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('$label成功')));
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$label失败：$error')));
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _writing = false);
-      }
-    }
-  }
-
   Future<void> _assignOwners() async {
     if (_writing || !CrmAccess.forUser(widget.app.user).assignOwners) return;
     final gateway = widget.app.crmGateway;
@@ -783,10 +733,11 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
       appBar: AppBar(
         title: const SizedBox.shrink(),
         actions: [
-          if (access.editCustomers || access.editMembership)
+          if (access.editCustomers ||
+              customer.ownerIds.contains(widget.app.user?.id))
             IconButton(
               key: const Key('crm_edit_customer'),
-              tooltip: '编辑客户档案',
+              tooltip: access.editCustomers ? '编辑客户档案' : '申请修改客户资料',
               onPressed: _writing ? null : _editCustomer,
               icon: const Icon(Icons.edit_outlined),
             ),
@@ -889,12 +840,11 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
                   _section('客户跟进记录', _buildFollowUps(data.activities),
                       key: const Key('crm_followups_section'),
                       subtitle: '最近 20 条跟进 · 按日期倒序展示沟通情况及后续安排'),
-                  if (access.mallOrders || access.linkSources)
+                  if (access.mallOrders)
                     _section('商城订单', _buildMallOrders(data.orders),
                         key: const Key('crm_mall_orders_section'),
                         subtitle: '最近 20 笔订单 · 仅展示当前账号获授权的记录'),
-                  if ((!customer.isCompany && access.linkSources) ||
-                      customer.linkedTicketCardId.isNotEmpty ||
+                  if (customer.linkedTicketCardId.isNotEmpty ||
                       customer.annualCardLimit > 0)
                     _section('演出年卡与使用记录', _buildTicketPass(data.ticketPass),
                         key: const Key('crm_ticket_pass_section')),
@@ -912,7 +862,7 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
                 ],
                 const SizedBox(height: 8),
                 const Text(
-                  '订单、联系方式及合同原件等敏感信息由后端按岗位权限返回；演示模式数据为虚构样例。',
+                  '订单及客户敏感信息由后端按客户授权和字段权限返回；演示模式数据为虚构样例。',
                   style: TextStyle(color: Palette.muted, fontSize: 11),
                 ),
               ],
@@ -1019,82 +969,6 @@ class _CustomerRecordsPageState<T> extends State<_CustomerRecordsPage<T>> {
       );
 }
 
-class _CrmCandidatePage extends StatefulWidget {
-  final String title;
-  final Future<List<CrmCandidate>> Function(String) load;
-  const _CrmCandidatePage({required this.title, required this.load});
-  @override
-  State<_CrmCandidatePage> createState() => _CrmCandidatePageState();
-}
-
-class _CrmCandidatePageState extends State<_CrmCandidatePage> {
-  late Future<List<CrmCandidate>> _future;
-  final _search = TextEditingController();
-  @override
-  void initState() {
-    super.initState();
-    _future = widget.load('');
-  }
-
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
-  }
-
-  void _query() {
-    setState(() {
-      _future = widget.load(_search.text.trim());
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
-      body: SafeArea(
-          child: Column(children: [
-        Padding(
-            padding: const EdgeInsets.all(16),
-            child: TextField(
-                controller: _search,
-                onSubmitted: (_) => _query(),
-                textInputAction: TextInputAction.search,
-                decoration: InputDecoration(
-                    hintText: '搜索已核验的候选记录',
-                    suffixIcon: IconButton(
-                        tooltip: '搜索',
-                        onPressed: _query,
-                        icon: const Icon(Icons.search))))),
-        Expanded(
-            child: FutureBuilder<List<CrmCandidate>>(
-                future: _future,
-                builder: (context, snap) {
-                  if (snap.connectionState != ConnectionState.done) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  if (snap.hasError) {
-                    return Center(
-                        child:
-                            Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text('候选记录暂不可用：${snap.error}'),
-                      TextButton(onPressed: _query, child: const Text('重试'))
-                    ]));
-                  }
-                  final rows = snap.data ?? const <CrmCandidate>[];
-                  if (rows.isEmpty) {
-                    return const Center(child: Text('没有匹配的授权候选记录'));
-                  }
-                  return ListView.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (_, i) => ListTile(
-                          title: Text(rows[i].label),
-                          subtitle: Text(rows[i].detail),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.pop(context, rows[i])));
-                })),
-      ])));
-}
-
 class _CrmMallOrderDetailPage extends StatelessWidget {
   final CrmMallOrder order;
   const _CrmMallOrderDetailPage({required this.order});
@@ -1122,6 +996,36 @@ class _CrmMallOrderDetailPage extends StatelessWidget {
                     _detailRow(
                         '订单金额', CrmRevenueSummary.amountLabel(order.amountFen)),
                     _detailRow('订单状态', crmOrderStatusLabel(order.status)),
+                    if (order.userName.isNotEmpty)
+                      _detailRow('用户名称', order.userName),
+                    if (order.memberExpiresAt.isNotEmpty)
+                      _detailRow('会员到期日', order.memberExpiresAt),
+                    if (order.memberRemark.isNotEmpty)
+                      _detailRow('会员备注', order.memberRemark),
+                    if (order.recipientName.isNotEmpty)
+                      _detailRow('收货人', order.recipientName),
+                    if (order.recipientPhone.isNotEmpty)
+                      _detailRow('手机号', order.recipientPhone),
+                    if (order.recipientAddress.isNotEmpty)
+                      _detailRow('收货地址', order.recipientAddress),
+                    if (order.transactionNo.isNotEmpty)
+                      _detailRow('交易单号', order.transactionNo),
+                    if (order.courierCompany.isNotEmpty)
+                      _detailRow('快递公司', order.courierCompany),
+                    if (order.trackingNo.isNotEmpty)
+                      _detailRow('快递单号', order.trackingNo),
+                    if (order.paymentStatus.isNotEmpty)
+                      _detailRow('支付状态', order.paymentStatus),
+                    if (order.savedAmountFen != null)
+                      _detailRow('会员权益已省金额',
+                          CrmRevenueSummary.amountLabel(order.savedAmountFen!)),
+                    if (order.activityCount != null)
+                      _detailRow('活动参与次数', '${order.activityCount}'),
+                    if (order.notWonCount != null)
+                      _detailRow('未中奖次数', '${order.notWonCount}'),
+                    if (order.paidAmountFen != null)
+                      _detailRow('实付金额',
+                          CrmRevenueSummary.amountLabel(order.paidAmountFen!)),
                   ],
                 ),
               ),
@@ -1145,77 +1049,5 @@ class _CrmMallOrderDetailPage extends StatelessWidget {
               child: Text(value.isEmpty ? '未提供' : value,
                   style: const TextStyle(color: Palette.deep))),
         ]),
-      );
-}
-
-class _CrmCandidateConfirmPage extends StatelessWidget {
-  final String title;
-  final CrmCustomer customer;
-  final CrmCandidate candidate;
-  const _CrmCandidateConfirmPage({
-    required this.title,
-    required this.customer,
-    required this.candidate,
-  });
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title)),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('请核对关联信息',
-                          style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                              color: Palette.deep)),
-                      const SizedBox(height: 16),
-                      const Text('客户档案',
-                          style: TextStyle(color: Palette.muted, fontSize: 12)),
-                      Text(customer.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      Text('客户编号：${customer.id}',
-                          style: const TextStyle(
-                              color: Palette.muted, fontSize: 12)),
-                      const Divider(height: 24),
-                      const Text('待关联记录',
-                          style: TextStyle(color: Palette.muted, fontSize: 12)),
-                      Text(candidate.label,
-                          style: const TextStyle(fontWeight: FontWeight.w700)),
-                      if (candidate.detail.isNotEmpty)
-                        Text(candidate.detail,
-                            style: const TextStyle(
-                                color: Palette.muted, fontSize: 12)),
-                    ]),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text('确认后将建立客户与业务来源的关联，并写入客户操作记录。请确认该记录确实属于此客户。',
-                style: TextStyle(color: Palette.muted, fontSize: 12)),
-          ],
-        ),
-        bottomNavigationBar: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              Expanded(
-                  child: OutlinedButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: const Text('返回'))),
-              const SizedBox(width: 12),
-              Expanded(
-                  flex: 2,
-                  child: FilledButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: const Text('确认关联'))),
-            ]),
-          ),
-        ),
       );
 }
