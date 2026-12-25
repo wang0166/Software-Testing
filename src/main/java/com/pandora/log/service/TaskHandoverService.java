@@ -88,11 +88,15 @@ public class TaskHandoverService {
         base.add(pq.size());
         base.add(pq.offset());
         List<RecipientDto> items = jdbc.query(
-                "SELECT u.id,u.username,u.real_name,u.role_code,u.department_id,u.team_id FROM users u" +
+                "SELECT u.id,u.username,u.real_name,u.role_code,u.department_id,d.name AS department_name,"
+                        + "u.team_id,t.name AS team_name FROM users u"
+                        + " LEFT JOIN departments d ON d.id=u.department_id"
+                        + " LEFT JOIN teams t ON t.id=u.team_id" +
                         where + " ORDER BY u.id LIMIT ? OFFSET ?",
                 (rs, i) -> new RecipientDto(rs.getLong("id"), rs.getString("username"),
                         rs.getString("real_name"), rs.getString("role_code"),
-                        nullableLong(rs, "department_id"), nullableLong(rs, "team_id"), List.of()),
+                        nullableLong(rs, "department_id"), rs.getString("department_name"),
+                        nullableLong(rs, "team_id"), rs.getString("team_name"), List.of()),
                 base.toArray());
         return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
     }

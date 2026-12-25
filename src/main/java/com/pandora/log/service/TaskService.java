@@ -61,14 +61,20 @@ public class TaskService {
             Set.of("PENDING", "APPROVED", "REJECTED", "WITHDRAWN");
 
     private static final String RECIPIENT_COLUMNS =
-            "u.id, u.username, u.real_name, u.role_code, u.department_id, u.team_id ";
+            "u.id, u.username, u.real_name, u.role_code, u.department_id, d.name AS department_name, "
+                    + "u.team_id, t.name AS team_name ";
+    private static final String RECIPIENT_FROM =
+            "FROM users u LEFT JOIN departments d ON d.id = u.department_id "
+                    + "LEFT JOIN teams t ON t.id = u.team_id ";
     private static final RowMapper<RecipientDto> RECIPIENT_MAPPER = (rs, index) -> new RecipientDto(
             rs.getLong("id"),
             rs.getString("username"),
             rs.getString("real_name"),
             rs.getString("role_code"),
             rs.getObject("department_id") == null ? null : rs.getLong("department_id"),
+            rs.getString("department_name"),
             rs.getObject("team_id") == null ? null : rs.getLong("team_id"),
+            rs.getString("team_name"),
             List.of());
 
     private final JdbcTemplate jdbcTemplate;
@@ -85,7 +91,7 @@ public class TaskService {
         CurrentUser currentUser = currentUserContext.require();
         requireDispatchPermission(currentUser);
         RecipientQuery query = recipientQuery(currentUser);
-        return jdbcTemplate.query("SELECT " + RECIPIENT_COLUMNS + "FROM users u WHERE " + query.filter()
+        return jdbcTemplate.query("SELECT " + RECIPIENT_COLUMNS + RECIPIENT_FROM + "WHERE " + query.filter()
                 + " ORDER BY u.id", RECIPIENT_MAPPER, query.args());
     }
 
@@ -101,7 +107,7 @@ public class TaskService {
         pageArgs.add(pageQuery.size());
         pageArgs.add(pageQuery.offset());
         List<RecipientDto> items = jdbcTemplate.query(
-                "SELECT " + RECIPIENT_COLUMNS + "FROM users u WHERE " + query.filter()
+                "SELECT " + RECIPIENT_COLUMNS + RECIPIENT_FROM + "WHERE " + query.filter()
                         + " ORDER BY u.id LIMIT ? OFFSET ?",
                 RECIPIENT_MAPPER, pageArgs.toArray());
         return new PageResult<>(total == null ? 0 : total, pageQuery.page(), pageQuery.size(), items);

@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonUnwrapped;
 
 import com.pandora.log.dto.AdminDtos.AuditChangeDto;
 
@@ -19,7 +20,7 @@ public final class CrmDtos {
             Long teamId, int annualCardUsed, int annualCardLimit,
             boolean sensitive, List<Long> ownerIds, List<String> ownerNames,
             String businessCreditCode, LocalDate lastFollowUpAt,
-            LocalDate memberJoinedAt, String memberStatus) {
+            LocalDate memberJoinedAt, String memberStatus, @JsonUnwrapped MemberFields member) {
     }
 
     public record CreateCustomerRequest(
@@ -30,6 +31,11 @@ public final class CrmDtos {
             List<Long> ownerIds, String businessCreditCode,
             String duplicateCheckPhone, String duplicateOverrideReason) {
     }
+
+    public record ProfileChange(String name, String business, String remark) {}
+    public record ChangeDecision(String decision, String reason) {}
+    public record ChangeRequestDto(Long id, Long customerId, Long applicantId, ProfileChange proposed,
+            String status, Long reviewerId, String reviewNote, OffsetDateTime createdAt) {}
 
     public record OwnerOptionDto(Long id, String label, String detail) {}
 
@@ -49,10 +55,17 @@ public final class CrmDtos {
     public record LinkSourceRequest(String type, String sourceId) {}
     public record AssignOwnerRequest(Long ownerId, List<Long> ownerIds, String handoverNote) {}
 
+    public record MemberFields(String userName, String memberNote, Long savedAmountFen,
+            Integer activityCount, Integer nonWinningCount) {}
+
+    public record OrderFields(@JsonUnwrapped MemberFields member, LocalDate memberExpiresAt,
+            String recipientName, String recipientPhone, String recipientAddress, String transactionNumber,
+            String courierCompany, String trackingNumber) {}
+
     public record MallOrderDto(String orderNumber, String productSummary,
             long amountFen, OffsetDateTime orderedAt, String status,
             Long id, Long customerId, String orderNo, String itemSummary,
-            OffsetDateTime createdAt, Long paidAmountFen, String paymentStatus) {}
+            OffsetDateTime createdAt, Long paidAmountFen, String paymentStatus, @JsonUnwrapped OrderFields details) {}
     public record TicketUseDto(Long id, String eventName, OffsetDateTime usedAt, Long activityId) {}
     public record TicketPassDto(String cardId, String tier, LocalDate validFrom,
             LocalDate validUntil, int totalCount, int usedCount, int remainingCount,
@@ -109,12 +122,12 @@ public final class CrmDtos {
 
     public record MallMemberDto(String memberId, String memberName, String memberTier,
             String maskedContact, OffsetDateTime registeredAt, Long customerId,
-            String customerName) {}
+            String customerName, LocalDate memberExpiresAt, @JsonUnwrapped MemberFields member) {}
 
     public record MallOrderRowDto(Long id, String orderNumber, String productSummary,
             long amountFen, String status, OffsetDateTime orderedAt, OffsetDateTime paidAt,
             String memberId, String memberName, Long customerId, String customerName,
-            Long batchId) {}
+            Long batchId, Long paidAmountFen, String paymentStatus, @JsonUnwrapped OrderFields details) {}
 
     public record MallOrderLinkRequest(Long customerId) {}
 
@@ -124,7 +137,7 @@ public final class CrmDtos {
 
     public record ImportLinkedRowDto(Long id, Long customerId, String status) {}
 
-    public record ImportRowDto(Long id, int rowNumber, String orderNumber, String memberName,
+    public record ImportRowDto(Long id, int rowNumber, String orderNumber, String memberName, String memberNote,
             Long customerId, String customerName, Long paidAmountFen, String status,
             String message, String matchType, List<String> matchReasons) {}
 

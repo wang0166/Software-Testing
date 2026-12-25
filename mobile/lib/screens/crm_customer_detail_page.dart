@@ -407,7 +407,14 @@ class _CrmCustomerDetailPageState extends State<CrmCustomerDetailPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('权益由管理端配置及维护，移动端仅供查看。',
           style: TextStyle(fontSize: 12, color: Palette.muted)),
-      if (benefits.isEmpty)
+      if (_customer.savedAmountFen != null)
+        Text('会员权益已省金额：${CrmRevenueSummary.amountLabel(_customer.savedAmountFen!)}'),
+      if (_customer.activityCount != null)
+        Text('活动参与次数：${_customer.activityCount}'),
+      if (_customer.nonWinningCount != null)
+        Text('未中奖次数：${_customer.nonWinningCount}'),
+      if (benefits.isEmpty && _customer.savedAmountFen == null &&
+          _customer.activityCount == null && _customer.nonWinningCount == null)
         const Text('暂未配置会员权益', style: TextStyle(color: Palette.muted)),
       for (final benefit in benefits)
         ListTile(

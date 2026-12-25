@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// 收到但尚未查看的任务：仅任务清单使用蓝色未读角标。
 class TaskUnreadBadge extends StatelessWidget {
@@ -23,9 +23,13 @@ class TaskUnreadBadge extends StatelessWidget {
             border: Border.all(color: Colors.white, width: 1.2),
           ),
           child: Text(count > 99 ? '99+' : '$count',
-            textAlign: TextAlign.center, maxLines: 1,
-            style: const TextStyle(color: Colors.white,
-              fontWeight: FontWeight.w800, fontSize: 10, height: 1.05)),
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 10,
+                  height: 1.05)),
         ),
       ),
     );

@@ -39,13 +39,13 @@ class DatabaseMigrationTest extends EmbeddedPostgresSupport {
 
     @Test
     void migratesEmptyDatabaseToLatestVersion() {
-        assertThat(firstRun.migrationsExecuted).isEqualTo(24);
+        assertThat(firstRun.migrationsExecuted).isEqualTo(25);
 
         Flyway flyway = flyway(jdbcUrl);
         MigrationInfo current = flyway.info().current();
 
         assertThat(current).isNotNull();
-        assertThat(current.getVersion().getVersion()).isEqualTo("30");
+        assertThat(current.getVersion().getVersion()).isEqualTo("31");
         assertThat(current.getState().isApplied()).isTrue();
         assertThat(flyway.info().pending()).isEmpty();
         assertThat(count("task_progress_updates")).isZero();
@@ -58,7 +58,7 @@ class DatabaseMigrationTest extends EmbeddedPostgresSupport {
     void seedsRolesPermissionsAndSystemConfigs() {
         assertThat(count("roles")).isEqualTo(5);
         assertThat(count("permissions")).isEqualTo(48);
-        assertThat(count("role_permissions")).isEqualTo(122);
+        assertThat(count("role_permissions")).isEqualTo(121);
         assertThat(count("system_configs")).isEqualTo(5);
 
         assertThat(count(
@@ -114,7 +114,7 @@ class DatabaseMigrationTest extends EmbeddedPostgresSupport {
                 flyway(upgradeUrl)
                         .migrate()
                         .migrationsExecuted)
-                .isEqualTo(19);
+                .isEqualTo(20);
 
         try (Connection connection = DriverManager.getConnection(upgradeUrl);
              Statement statement = connection.createStatement()) {
@@ -239,7 +239,7 @@ class DatabaseMigrationTest extends EmbeddedPostgresSupport {
                         .load()
                         .migrate()
                         .migrationsExecuted)
-                .isEqualTo(17);
+                .isEqualTo(18);
 
         /*
          * V8 将旧的 DATE 语义转换为一天的开始与结束时间。

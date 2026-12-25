@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/app_state.dart';
@@ -8,8 +8,18 @@ import 'package:mobile/screens/view_page.dart';
 import 'package:mobile/screens/shell_page.dart';
 
 const received = <TaskItem>[
-  TaskItem(id: 310, name: '接口联调', details: '', status: 'IN_PROGRESS', source: 'RECEIVED'),
-  TaskItem(id: 311, name: '迭代周报', details: '', status: 'NOT_STARTED', source: 'RECEIVED'),
+  TaskItem(
+      id: 310,
+      name: '接口联调',
+      details: '',
+      status: 'IN_PROGRESS',
+      source: 'RECEIVED'),
+  TaskItem(
+      id: 311,
+      name: '迭代周报',
+      details: '',
+      status: 'NOT_STARTED',
+      source: 'RECEIVED'),
 ];
 
 void main() {
@@ -23,10 +33,17 @@ void main() {
     expect(await tracker.unreadIds(received), {311});
     final restarted = TaskReadTracker(12);
     expect(await restarted.unreadIds(received), {311});
-    expect(await restarted.unreadIds([...received,
-      const TaskItem(id: 312, name: '新收到的任务', details: '',
-        status: 'NOT_STARTED', source: 'RECEIVED'),
-    ]), {311, 312});
+    expect(
+        await restarted.unreadIds([
+          ...received,
+          const TaskItem(
+              id: 312,
+              name: '新收到的任务',
+              details: '',
+              status: 'NOT_STARTED',
+              source: 'RECEIVED'),
+        ]),
+        {311, 312});
   });
 
   test('个人任务不计入未读；已读记录按员工账号隔离', () async {
@@ -34,25 +51,35 @@ void main() {
     await tracker.markViewed(310);
     final manager = TaskReadTracker(9);
     expect(await manager.unreadIds(received), {310, 311});
-    expect(await tracker.unreadIds([...received,
-      const TaskItem(id: 999, name: '个人自建', details: '',
-        status: 'NOT_STARTED', source: 'PERSONAL'),
-    ]), {311});
+    expect(
+        await tracker.unreadIds([
+          ...received,
+          const TaskItem(
+              id: 999,
+              name: '个人自建',
+              details: '',
+              status: 'NOT_STARTED',
+              source: 'PERSONAL'),
+        ]),
+        {311});
   });
 
   testWidgets('仅任务清单显示蓝色未读角标，下属动态不显示问题红点', (tester) async {
     final app = AppState();
     await tester.runAsync(() => app.login('leader', 'demo123456'));
-    await tester.pumpWidget(MaterialApp(home: ViewPage(app: app,
-      unreadTaskIds: const {310, 311})));
+    await tester.pumpWidget(
+        MaterialApp(home: ViewPage(app: app, unreadTaskIds: const {310, 311})));
     await tester.pump();
     expect(find.byKey(const Key('task_tab_unread_badge')), findsOneWidget);
     expect(find.byKey(const Key('team_tab_issue_badge')), findsNothing);
-    expect(find.descendant(of: find.byKey(const Key('task_tab_unread_badge')),
-      matching: find.text('2')), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('task_tab_unread_badge')),
+            matching: find.text('2')),
+        findsOneWidget);
 
-    await tester.pumpWidget(MaterialApp(home: ViewPage(app: app,
-      unreadTaskIds: const {})));
+    await tester.pumpWidget(
+        MaterialApp(home: ViewPage(app: app, unreadTaskIds: const {})));
     await tester.pump();
     expect(find.byKey(const Key('task_tab_unread_badge')), findsNothing);
     expect(find.byKey(const Key('team_tab_issue_badge')), findsNothing);
@@ -62,8 +89,11 @@ void main() {
     final app = AppState();
     await tester.runAsync(() => app.login('demo001', 'demo123456'));
     final viewed = <int>[];
-    await tester.pumpWidget(MaterialApp(home: ViewPage(
-      app: app, unreadTaskIds: const {310, 311}, onTaskViewed: viewed.add,
+    await tester.pumpWidget(MaterialApp(
+        home: ViewPage(
+      app: app,
+      unreadTaskIds: const {310, 311},
+      onTaskViewed: viewed.add,
     )));
     await tester.pump();
     await tester.tap(find.text('任务清单').first);

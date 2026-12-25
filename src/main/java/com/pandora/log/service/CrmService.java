@@ -32,6 +32,11 @@ import com.pandora.log.common.PageQuery;
 import com.pandora.log.common.PageResult;
 import com.pandora.log.dto.AdminDtos.AuditChangeDto;
 import com.pandora.log.dto.CrmDtos.ActivityDto;
+import com.pandora.log.dto.CrmDtos.ChangeDecision;
+import com.pandora.log.dto.CrmDtos.ChangeRequestDto;
+import com.pandora.log.dto.CrmDtos.ProfileChange;
+import com.pandora.log.dto.CrmDtos.MemberFields;
+import com.pandora.log.dto.CrmDtos.OrderFields;
 import com.pandora.log.dto.CrmDtos.BenefitDto;
 import com.pandora.log.dto.CrmDtos.BenefitRequest;
 import com.pandora.log.dto.CrmDtos.CreateActivityRequest;
@@ -77,13 +82,38 @@ public class CrmService {
     private static final Set<Integer> FOLLOW_UP_DAYS = Set.of(7, 30, 90);
     private static final String FOLLOW_UP = "FOLLOW_UP";
     private static final String CLIENT_SOURCE_HEADER = "X-Client-Source";
+    static final String ORDER_DETAILS = "o.user_name,o.member_note,o.saved_amount_fen,o.activity_count," +
+            "o.non_winning_count,o.member_expires_on,o.recipient_name,o.recipient_phone,o.recipient_address," +
+            "o.transaction_number,o.courier_company,o.tracking_number";
+
+    static MemberFields memberFields(ResultSet rs) throws SQLException {
+        return new MemberFields(rs.getString("user_name"), rs.getString("member_note"),
+                nullableLong(rs, "saved_amount_fen"), rs.getObject("activity_count", Integer.class),
+                rs.getObject("non_winning_count", Integer.class));
+    }
+
+    static OrderFields orderFields(ResultSet rs, boolean sensitive) throws SQLException {
+        return new OrderFields(memberFields(rs), rs.getObject("member_expires_on", LocalDate.class),
+                sensitive ? rs.getString("recipient_name") : null, sensitive ? rs.getString("recipient_phone") : null,
+                sensitive ? rs.getString("recipient_address") : null, sensitive ? rs.getString("transaction_number") : null,
+                rs.getString("courier_company"), sensitive ? rs.getString("tracking_number") : null);
+    }
+
     private static final String CUSTOMER_COLUMNS =
-            "c.id,c.name,c.category,c.business,c.member_tier,c.member_expires_at,c.masked_contact," +
+            "c.id,c.name,c.category,c.business,c.member_tier,CASE WHEN snapshot.id IS NOT NULL THEN snapshot.member_expires_on ELSE COALESCE(m.member_expires_on,c.member_expires_at) END AS member_expires_at,c.masked_contact," +
+            "CASE WHEN snapshot.id IS NULL THEN m.user_name ELSE snapshot.user_name END AS user_name," +
+            "CASE WHEN snapshot.id IS NULL THEN m.member_note ELSE snapshot.member_note END AS member_note," +
+            "CASE WHEN snapshot.id IS NULL THEN m.saved_amount_fen ELSE snapshot.saved_amount_fen END AS saved_amount_fen," +
+            "CASE WHEN snapshot.id IS NULL THEN m.activity_count ELSE snapshot.activity_count END AS activity_count," +
+            "CASE WHEN snapshot.id IS NULL THEN m.non_winning_count ELSE snapshot.non_winning_count END AS non_winning_count," +
             "c.owner_id,o.real_name AS owner_name,c.department_id,c.team_id,c.remark," +
             "c.linked_mall_member_id,c.linked_ticket_card_id,c.sensitive,c.business_credit_code," +
             "c.member_status,c.member_joined_at,fu.last_follow_up_at,ow.owner_ids,ow.owner_names," +
             "COALESCE(card.used_count,0) AS annual_used,COALESCE(card.total_count,0) AS annual_total ";
     private static final String CUSTOMER_JOINS = "FROM crm_customers c JOIN users o ON o.id=c.owner_id " +
+            "LEFT JOIN crm_mall_members m ON m.member_id=c.linked_mall_member_id " +
+            "LEFT JOIN LATERAL (SELECT o1.* FROM crm_mall_orders o1 WHERE o1.customer_id=c.id AND " +
+            "o1.import_batch_id IS NOT NULL ORDER BY o1.ordered_at DESC,o1.id DESC LIMIT 1) snapshot ON true " +
             "LEFT JOIN LATERAL (SELECT COALESCE(SUM(used_count),0)::int AS used_count," +
             "COALESCE(SUM(total_count),0)::int AS total_count FROM crm_benefits b " +
             "WHERE b.customer_id=c.id AND b.annual_card=true) card ON true " +
@@ -116,10 +146,11 @@ public class CrmService {
         List<Object> args = new ArrayList<>(scope.args());
         if (keyword != null && !keyword.isBlank()) {
             where.append(" AND (c.name ILIKE ? OR CAST(c.id AS TEXT)=? OR c.remark ILIKE ? " +
-                    "OR c.member_tier ILIKE ? OR c.business_credit_code ILIKE ?)");
+                    "OR c.member_tier ILIKE ? OR c.business_credit_code ILIKE ? OR (CASE WHEN snapshot.id IS NULL THEN m.user_name ELSE snapshot.user_name END) ILIKE ?)");
             String pattern = "%" + keyword.trim() + "%";
             args.add(pattern);
             args.add(keyword.trim());
+            args.add(pattern);
             args.add(pattern);
             args.add(pattern);
             args.add(pattern);
@@ -174,12 +205,12 @@ public class CrmService {
 
     @Transactional
     public CustomerDto createCustomer(CreateCustomerRequest request) {
-        CurrentUser user = require("crm:write");
+        CurrentUser user = founder("crm:write");
         if (request == null) invalid("客户资料不能为空");
         String name = required(request.name(), 200, "客户名称");
-        String category = upper(request.category());
+        String category = request.category() == null ? "PERSON" : upper(request.category());
         if (!CATEGORIES.contains(category)) invalid("category 非法");
-        String business = required(request.business(), 64, "业务类型");
+        String business = request.business() == null ? "OTHER" : required(request.business(), 64, "业务类型");
         String tier = optional(request.memberTier(), 64, "普通客户");
         String remark = optional(request.remark(), 1000, "");
         String maskedContact = optional(request.maskedContact(), 100, "");
@@ -189,16 +220,16 @@ public class CrmService {
         requireNoDuplicate(user, name, request.duplicateCheckPhone(), creditCode,
                 request.duplicateOverrideReason());
 
-        boolean mayAssign = "FOUNDER".equals(user.roleCode()) || user.hasPermission("crm:all:read");
-        List<Long> owners = mayAssign && request.ownerIds() != null && !request.ownerIds().isEmpty()
+
+        List<Long> owners = request.ownerIds() != null && !request.ownerIds().isEmpty()
                 ? request.ownerIds()
-                : List.of(mayAssign && request.ownerId() != null ? request.ownerId() : user.id());
-        List<Long> ownerIds = validateOwners(user, owners);
+                : List.of(request.ownerId() != null ? request.ownerId() : user.id());
+        List<Long> ownerIds = validateOwners(owners);
         Long ownerId = ownerIds.get(0);
         UserOrg owner = requireActiveUser(ownerId);
-        Long departmentId = mayAssign && request.departmentId() != null
+        Long departmentId = request.departmentId() != null
                 ? request.departmentId() : owner.departmentId();
-        Long teamId = mayAssign && request.teamId() != null ? request.teamId() : owner.teamId();
+        Long teamId = request.teamId() != null ? request.teamId() : owner.teamId();
         validateOrganization(departmentId, teamId);
         boolean sensitive = Boolean.TRUE.equals(request.sensitive());
         if (sensitive && !user.hasPermission("crm:sensitive:read")) {
@@ -222,34 +253,34 @@ public class CrmService {
 
     @Transactional
     public CustomerDto updateCustomer(Long customerId, CreateCustomerRequest request) {
-        CurrentUser user = require("crm:write");
+        CurrentUser user = founder("crm:write");
         CustomerDto existing = requireVisibleCustomer(customerId, user);
         if (request == null) invalid("客户资料不能为空");
-        String category = upper(request.category());
+        String category = request.category() == null ? existing.category() : upper(request.category());
         if (!CATEGORIES.contains(category)) invalid("category 非法");
         String name = required(request.name(), 200, "客户名称");
-        String business = required(request.business(), 64, "业务类型");
-        String tier = optional(request.memberTier(), 64, "普通客户");
-        String contact = optional(request.maskedContact(), 100, "");
-        String remark = optional(request.remark(), 1000, "");
+        String business = request.business() == null ? existing.business() : required(request.business(), 64, "业务类型");
+        String tier = optional(request.memberTier(), 64, existing.memberTier());
+        String contact = optional(request.maskedContact(), 100, existing.maskedContact());
+        String remark = optional(request.remark(), 1000, existing.remark());
         String creditCode = request.businessCreditCode() == null
                 ? existing.businessCreditCode() : creditCode(request.businessCreditCode());
-        if (!java.util.Objects.equals(blank(request.linkedMallMemberId()), existing.linkedMallMemberId()) ||
-                !java.util.Objects.equals(blank(request.linkedTicketCardId()), existing.linkedTicketCardId()))
+        if (request.linkedMallMemberId() != null && !java.util.Objects.equals(blank(request.linkedMallMemberId()), existing.linkedMallMemberId()) ||
+                request.linkedTicketCardId() != null && !java.util.Objects.equals(blank(request.linkedTicketCardId()), existing.linkedTicketCardId()))
             invalid("请通过核验候选列表关联业务来源");
-        boolean mayAssign = "FOUNDER".equals(user.roleCode()) || user.hasPermission("crm:all:read");
-        Long ownerId = mayAssign && request.ownerId() != null ? request.ownerId() : existing.ownerId();
+
+        Long ownerId = request.ownerId() != null ? request.ownerId() : existing.ownerId();
         requireActiveUser(ownerId);
-        Long departmentId = mayAssign && request.departmentId() != null ? request.departmentId() : existing.departmentId();
-        Long teamId = mayAssign && request.teamId() != null ? request.teamId() : existing.teamId();
+        Long departmentId = request.departmentId() != null ? request.departmentId() : existing.departmentId();
+        Long teamId = request.teamId() != null ? request.teamId() : existing.teamId();
         validateOrganization(departmentId, teamId);
         boolean sensitive = request.sensitive() == null ? existing.sensitive() : request.sensitive();
         if (sensitive && !user.hasPermission("crm:sensitive:read")) throw new BusinessException(ErrorCode.FORBIDDEN);
-        jdbc.update("UPDATE crm_customers SET name=?,category=?,business=?,member_tier=?,member_expires_at=?," +
+        jdbc.update("UPDATE crm_customers SET name=?,category=?,business=?,member_tier=?,member_expires_at=COALESCE(?,member_expires_at)," +
                         "masked_contact=?,remark=?,linked_mall_member_id=?,linked_ticket_card_id=?," +
                         "owner_id=?,department_id=?,team_id=?,sensitive=?,business_credit_code=?,updated_at=now() WHERE id=?",
                 name, category, business, tier, request.memberExpiresAt(), contact, remark,
-                blank(request.linkedMallMemberId()), blank(request.linkedTicketCardId()), ownerId,
+                existing.linkedMallMemberId(), existing.linkedTicketCardId(), ownerId,
                 departmentId, teamId, sensitive, creditCode, customerId);
         if (!java.util.Objects.equals(ownerId, existing.ownerId())) {
             jdbc.update("DELETE FROM crm_customer_owners WHERE customer_id=?", customerId);
@@ -266,6 +297,58 @@ public class CrmService {
         return requireVisibleCustomer(customerId, user);
     }
 
+    private static final RowMapper<ChangeRequestDto> CHANGE_MAPPER = (rs, i) -> new ChangeRequestDto(
+            rs.getLong("id"), rs.getLong("customer_id"), rs.getLong("applicant_id"),
+            new ProfileChange(rs.getString("name"), rs.getString("business"), rs.getString("remark")),
+            rs.getString("status"), nullableLong(rs, "reviewer_id"), rs.getString("review_note"),
+            rs.getObject("created_at", OffsetDateTime.class));
+
+    @Transactional
+    public ChangeRequestDto submitChange(Long customerId, ProfileChange proposed) {
+        CurrentUser user = require("crm:read");
+        requireVisibleCustomer(customerId, user);
+        if (proposed == null || proposed.remark() == null) invalid("请提交姓名、业务和备注");
+        ChangeRequestDto result = jdbc.queryForObject("INSERT INTO crm_customer_change_requests " +
+                "(customer_id,applicant_id,name,business,remark,base_updated_at) " +
+                "SELECT id,?,?,?,?,updated_at FROM crm_customers WHERE id=? RETURNING *", CHANGE_MAPPER,
+                user.id(), required(proposed.name(), 200, "客户名称"), required(proposed.business(), 64, "业务"),
+                optional(proposed.remark(), 1000, ""), customerId);
+        history(customerId, user.id(), "CHANGE_REQUESTED", "提交客户资料修改申请 #" + result.id(), List.of());
+        return result;
+    }
+
+    public PageResult<ChangeRequestDto> changeRequests(String status, Integer page, Integer size) {
+        founder("crm:read");
+        PageQuery pq = PageQuery.of(page, size);
+        String selected = upper(status);
+        if (selected.isEmpty()) selected = "PENDING";
+        if (!Set.of("PENDING","APPROVED","REJECTED").contains(selected)) invalid("审批状态非法");
+        String from = " FROM crm_customer_change_requests WHERE status=?";
+        Long count = jdbc.queryForObject("SELECT COUNT(*)" + from, Long.class, selected);
+        return new PageResult<>(count, pq.page(), pq.size(), jdbc.query("SELECT *" + from +
+                " ORDER BY id DESC LIMIT ? OFFSET ?", CHANGE_MAPPER, selected, pq.size(), pq.offset()));
+    }
+
+    @Transactional
+    public ChangeRequestDto reviewChange(Long id, ChangeDecision input) {
+        CurrentUser user = founder("crm:write");
+        if (input == null || !Set.of("APPROVE", "REJECT").contains(upper(input.decision())))
+            invalid("decision 仅支持 APPROVE 或 REJECT");
+        ChangeRequestDto request = jdbc.query("SELECT * FROM crm_customer_change_requests WHERE id=? FOR UPDATE",
+                CHANGE_MAPPER, id).stream().findFirst().orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE));
+        if (!"PENDING".equals(request.status())) throw new BusinessException(ErrorCode.DATA_CONFLICT);
+        boolean approve = "APPROVE".equals(upper(input.decision()));
+        if (approve && jdbc.update("UPDATE crm_customers c SET name=r.name,business=r.business,remark=r.remark," +
+                "updated_at=now() FROM crm_customer_change_requests r WHERE r.id=? AND c.id=r.customer_id " +
+                "AND c.updated_at=r.base_updated_at", id) != 1)
+            throw new BusinessException(ErrorCode.DATA_CONFLICT, "客户资料已变更，请驳回后重新申请");
+        history(request.customerId(), user.id(), approve ? "CHANGE_APPROVED" : "CHANGE_REJECTED",
+                "审批客户资料修改申请 #" + id, List.of());
+        return jdbc.queryForObject("UPDATE crm_customer_change_requests SET status=?,reviewer_id=?," +
+                "review_note=?,reviewed_at=now() WHERE id=? RETURNING *", CHANGE_MAPPER,
+                approve ? "APPROVED" : "REJECTED", user.id(), optional(input.reason(), 200, ""), id);
+    }
+
     public DuplicateCheckResult duplicateCheck(DuplicateCheckRequest request) {
         CurrentUser user = require("crm:read");
         if (request == null) invalid("查重参数不能为空");
@@ -280,7 +363,7 @@ public class CrmService {
         boolean onlyActive = active == null || active;
         return jdbc.query("SELECT u.id,u.real_name,COALESCE(d.name,'') AS department_name,u.role_code " +
                         "FROM users u LEFT JOIN departments d ON d.id=u.department_id " +
-                        "WHERE u.role_code<>'ADMIN'" + (onlyActive ? " AND u.status='ACTIVE'" : "") +
+                        "WHERE TRUE" + (onlyActive ? " AND u.status='ACTIVE'" : "") +
                         " ORDER BY u.real_name,u.id",
                 (rs, i) -> new OwnerOptionDto(rs.getLong("id"), rs.getString("real_name"),
                         rs.getString("department_name")), new Object[0]);
@@ -302,7 +385,7 @@ public class CrmService {
 
     @Transactional
     public ContactDto saveContact(Long customerId, Long contactId, ContactRequest request) {
-        CurrentUser user = require("crm:contact:write");
+        CurrentUser user = founder("crm:contact:write");
         requireVisibleCustomer(customerId, user);
         if (request == null) invalid("联系人资料不能为空");
         String name = required(request.name(), 64, "联系人姓名");
@@ -356,19 +439,11 @@ public class CrmService {
         String where;
         List<Object> args = new ArrayList<>();
         if ("OWNER".equals(selected)) {
-            if (!user.hasPermission("crm:owner:assign")) throw new BusinessException(ErrorCode.FORBIDDEN);
+            founder("crm:owner:assign");
             from = " FROM users u LEFT JOIN departments d ON d.id=u.department_id";
-            where = " WHERE u.status='ACTIVE' AND u.role_code<>'ADMIN' " +
+            where = " WHERE u.status='ACTIVE' " +
                     "AND (u.real_name ILIKE ? OR CAST(u.id AS TEXT) ILIKE ?)";
             args.add(search); args.add(search);
-            if (!"FOUNDER".equals(user.roleCode()) && !user.hasPermission("crm:all:read")) {
-                where += " AND u.department_id=?";
-                args.add(customer.departmentId());
-            }
-            if ("TEAM_LEADER".equals(user.roleCode())) {
-                where += " AND u.team_id=?";
-                args.add(user.teamId());
-            }
         } else if ("MALL".equals(selected) || "TICKET".equals(selected)) {
             if (!user.hasPermission("crm:link:write")) throw new BusinessException(ErrorCode.FORBIDDEN);
             String table = "MALL".equals(selected) ? "crm_mall_members" : "crm_ticket_passes";
@@ -400,6 +475,7 @@ public class CrmService {
     @Transactional
     public CustomerDto linkSource(Long customerId, LinkSourceRequest request) {
         CurrentUser user = require("crm:link:write");
+        requireAdminWeb(user);
         CustomerDto customer = requireVisibleCustomer(customerId, user);
         if (request == null) invalid("关联参数不能为空");
         String type = upper(request.type());
@@ -429,14 +505,14 @@ public class CrmService {
 
     @Transactional
     public CustomerDto assignOwner(Long customerId, AssignOwnerRequest request) {
-        CurrentUser user = require("crm:owner:assign");
+        CurrentUser user = founder("crm:owner:assign");
         CustomerDto customer = requireVisibleCustomer(customerId, user);
         if (request == null) invalid("负责人不能为空");
         List<Long> submitted = request.ownerIds() == null || request.ownerIds().isEmpty()
                 ? (request.ownerId() == null ? List.of() : List.of(request.ownerId()))
                 : request.ownerIds();
         if (submitted.isEmpty()) invalid("负责人不能为空");
-        List<Long> ownerIds = validateOwners(user, submitted);
+        List<Long> ownerIds = validateOwners(submitted);
         String handoverNote = optional(request.handoverNote(), 200, "");
         Long ownerId = ownerIds.get(0);
         UserOrg owner = requireActiveUser(ownerId);
@@ -454,7 +530,8 @@ public class CrmService {
     }
 
     public PageResult<MallOrderDto> mallOrders(Long customerId, Integer page, Integer size) {
-        CustomerDto customer = requireVisibleCustomer(customerId, require("crm:read"));
+        CurrentUser user = require("crm:read");
+        CustomerDto customer = requireVisibleCustomer(customerId, user);
         PageQuery pq = PageQuery.of(page, size);
         List<Object> args = new ArrayList<>();
         // 已确认归属的订单优先；未确认归属时按已核验的商城会员补足。
@@ -472,7 +549,7 @@ public class CrmService {
         pageArgs.add(pq.size());
         pageArgs.add(pq.offset());
         List<MallOrderDto> items = jdbc.query("SELECT o.id,o.order_number,o.product_summary,o.amount_fen," +
-                        "o.ordered_at,o.status,o.paid_amount_fen,o.payment_status,o.customer_id " +
+                        "o.ordered_at,o.status,o.paid_amount_fen,o.payment_status,o.customer_id," + ORDER_DETAILS + " " +
                         "FROM crm_mall_orders o" + where +
                         " ORDER BY o.ordered_at DESC,o.id DESC LIMIT ? OFFSET ?",
                 (rs, i) -> new MallOrderDto(rs.getString("order_number"), rs.getString("product_summary"),
@@ -480,7 +557,8 @@ public class CrmService {
                         rs.getString("status"), rs.getLong("id"), customerId,
                         rs.getString("order_number"), rs.getString("product_summary"),
                         rs.getObject("ordered_at", OffsetDateTime.class),
-                        nullableLong(rs, "paid_amount_fen"), rs.getString("payment_status")),
+                        nullableLong(rs, "paid_amount_fen"), rs.getString("payment_status"),
+                        orderFields(rs, user.hasPermission("crm:sensitive:read"))),
                 pageArgs.toArray());
         return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
     }
@@ -541,6 +619,7 @@ public class CrmService {
     @Transactional
     public BenefitDto createBenefit(Long customerId, BenefitRequest request) {
         CurrentUser user = require("crm:benefit:write");
+        requireAdminWeb(user);
         requireVisibleCustomer(customerId, user);
         if (request == null) invalid("权益资料不能为空");
         String title = required(request.title(), 200, "权益名称");
@@ -560,6 +639,7 @@ public class CrmService {
     @Transactional
     public BenefitDto updateBenefit(Long customerId, Long benefitId, BenefitRequest request) {
         CurrentUser user = require("crm:benefit:write");
+        requireAdminWeb(user);
         requireVisibleCustomer(customerId, user);
         if (request == null || request.version() == null || request.version() < 0) invalid("权益版本不能为空");
         List<BenefitRow> rows = jdbc.query("SELECT id,customer_id,title,total_count,used_count,service_status," +
@@ -588,6 +668,7 @@ public class CrmService {
     @Transactional
     public BenefitDto redeem(Long benefitId, RedeemBenefitRequest request) {
         CurrentUser user = require("crm:benefit:redeem");
+        requireAdminWeb(user);
         List<BenefitRow> rows = jdbc.query(
                 "SELECT id,customer_id,title,total_count,used_count,service_status,version FROM crm_benefits " +
                         "WHERE id=? FOR UPDATE", benefitRowMapper(), benefitId);
@@ -730,7 +811,8 @@ public class CrmService {
         int changed = jdbc.update("UPDATE crm_activities SET title=?,activity_date=?,status=?,note=?," +
                         "next_plan=?,next_follow_up_date=?,updated_at=now() WHERE id=? AND customer_id=?",
                 title, request.date(), status, note, nextPlan,
-                request.nextFollowUpDate() == null ? before.nextFollowUpDate() : request.nextFollowUpDate(),
+                request.nextFollowUpDate() == null && request.nextPlan() == null
+                        ? before.nextFollowUpDate() : request.nextFollowUpDate(),
                 activityId, request.customerId());
         if (changed != 1) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
         jdbc.update("DELETE FROM crm_activity_participants WHERE activity_id=?", activityId);
@@ -770,8 +852,8 @@ public class CrmService {
 
     public FollowUpReminderList reminders(String scope, Integer days) {
         CurrentUser user = require("crm:read");
-        int window = days == null ? 30 : days;
-        if (!FOLLOW_UP_DAYS.contains(window)) invalid("days 仅支持 7、30、90");
+        int window = days == null ? 3 : days;
+        if (window != 3 && !FOLLOW_UP_DAYS.contains(window)) invalid("days 仅支持 3、7、30、90");
         if (scope != null && !scope.isBlank() && !"authorized".equalsIgnoreCase(scope.trim()))
             invalid("scope 仅支持 authorized");
         Scope customerScope = customerScope(user, "c");
@@ -781,7 +863,7 @@ public class CrmService {
                         "JOIN users u ON u.id=a.owner_id WHERE a.kind='" + FOLLOW_UP + "' " +
                         "AND a.status NOT IN ('COMPLETED','CANCELLED') " +
                         "AND a.next_follow_up_date IS NOT NULL " +
-                        "AND a.next_follow_up_date BETWEEN CURRENT_DATE AND CURRENT_DATE + ?::int " +
+                        "AND a.next_follow_up_date <= (now() AT TIME ZONE 'Asia/Shanghai')::date + ?::int " +
                         "AND " + customerScope.sql() + " ORDER BY a.next_follow_up_date,a.id",
                 (rs, i) -> new FollowUpReminderDto(rs.getLong("id"), rs.getLong("customer_id"),
                         rs.getString("customer_name"), rs.getString("title"),
@@ -861,7 +943,7 @@ public class CrmService {
     }
 
     public RevenueSummaryDto revenue(String month) {
-        require("crm:revenue:read");
+        Scope scope = customerScope(require("crm:revenue:read"), "c");
         YearMonth parsed;
         try {
             parsed = YearMonth.parse(month);
@@ -873,8 +955,9 @@ public class CrmService {
         LocalDate to = parsed.plusMonths(1).atDay(1);
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT kind,COALESCE(SUM(revenue_amount_fen),0) AS amount,COUNT(*) AS orders " +
-                        "FROM crm_activities WHERE activity_date>=? AND activity_date<? AND status='COMPLETED' " +
-                        "AND kind<>'" + FOLLOW_UP + "' GROUP BY kind ORDER BY kind", from, to);
+                        "FROM crm_activities a JOIN crm_customers c ON c.id=a.customer_id WHERE activity_date>=? AND activity_date<? AND status='COMPLETED' " +
+                        "AND kind<>'" + FOLLOW_UP + "' AND " + scope.sql() + " GROUP BY kind ORDER BY kind",
+                appendArgs(new Object[]{from, to}, scope.args()));
         Map<String, Long> byBusiness = new LinkedHashMap<>();
         long total = 0;
         long count = 0;
@@ -924,76 +1007,47 @@ public class CrmService {
     }
 
     Scope customerScope(CurrentUser user, String alias) {
-        List<String> conditions = new ArrayList<>();
-        List<Object> args = new ArrayList<>();
-        if (!user.hasPermission("crm:sensitive:read")) conditions.add(alias + ".sensitive=false");
-        if ("FOUNDER".equals(user.roleCode())) {
-            return new Scope(conditions.isEmpty() ? "TRUE" : String.join(" AND ", conditions), args);
-        }
-        if (user.hasPermission("crm:all:read")) {
-            Long companyId = singleCompanyId();
-            if (companyId == null) {
-                throw new BusinessException(ErrorCode.FORBIDDEN, "尚未确定管理员所属公司，无法访问客户资料");
-            }
-            conditions.add("(" + alias + ".department_id IN (SELECT d.id FROM departments d WHERE d.company_id=?) " +
-                    "OR " + alias + ".owner_id=(SELECT c0.founder_id FROM companies c0 WHERE c0.id=?) " +
-                    "OR (" + alias + ".department_id IS NULL AND " + alias + ".owner_id IN " +
-                    "(SELECT u0.id FROM users u0 WHERE u0.role_code IN ('ADMIN','FOUNDER'))))");
-            args.add(companyId);
-            args.add(companyId);
-            return new Scope(String.join(" AND ", conditions), args);
-        }
-        switch (user.roleCode()) {
-            case "DEPT_MANAGER" -> {
-                conditions.add(alias + ".department_id=?");
-                args.add(user.departmentId());
-            }
-            case "TEAM_LEADER" -> {
-                conditions.add(alias + ".team_id=?");
-                args.add(user.teamId());
-            }
-            default -> {
-                conditions.add("(" + alias + ".owner_id=? OR EXISTS(SELECT 1 FROM crm_customer_owners sco " +
-                        "WHERE sco.customer_id=" + alias + ".id AND sco.employee_id=?))");
-                args.add(user.id());
-                args.add(user.id());
-            }
-        }
-        return new Scope(String.join(" AND ", conditions), args);
+        if ("FOUNDER".equals(user.roleCode())) return new Scope("TRUE", List.of());
+        String filter = "EXISTS (SELECT 1 FROM crm_customer_owners co WHERE co.customer_id="
+                + alias + ".id AND co.employee_id=? AND co.assigned_by IS NOT NULL)";
+        if (!user.hasPermission("crm:sensitive:read")) filter += " AND " + alias + ".sensitive=false";
+        return new Scope(filter, List.of(user.id()));
+    }
+
+    private CurrentUser founder(String permission) {
+        CurrentUser user = require(permission);
+        if (!"FOUNDER".equals(user.roleCode())) throw new BusinessException(ErrorCode.FORBIDDEN);
+        return user;
+    }
+
+    void requireAdminWeb(CurrentUser user) {
+        if (!"ADMIN".equals(user.roleCode()) || !"WEB".equals(clientSource()))
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+    }
+
+    public CustomerDto customer(Long id) {
+        return requireVisibleCustomer(id, require("crm:read"));
     }
 
     private void saveOwners(Long customerId, List<Long> ownerIds) {
         jdbc.update("DELETE FROM crm_customer_owners WHERE customer_id=?", customerId);
         int order = 0;
         for (Long owner : ownerIds) {
-            jdbc.update("INSERT INTO crm_customer_owners(customer_id,employee_id,sort_order) VALUES (?,?,?)",
-                    customerId, owner, order++);
+            jdbc.update("INSERT INTO crm_customer_owners(customer_id,employee_id,sort_order,assigned_by) VALUES (?,?,?,?)",
+                    customerId, owner, order++, context.require().id());
         }
     }
 
     /** 整组校验负责人：去重、在职、授权范围内可分配。 */
-    private List<Long> validateOwners(CurrentUser user, List<Long> submitted) {
+    private List<Long> validateOwners(List<Long> submitted) {
         LinkedHashSet<Long> unique = new LinkedHashSet<>();
         for (Long id : submitted) {
             if (id == null) invalid("负责人不能为空");
             unique.add(id);
         }
         if (unique.isEmpty()) invalid("负责人不能为空");
-        boolean mayAssign = "FOUNDER".equals(user.roleCode()) || user.hasPermission("crm:all:read");
-        for (Long ownerId : unique) {
-            UserOrg owner = requireActiveUser(ownerId);
-            if (!mayAssign && user.hasPermission("crm:owner:assign")) {
-                if ("DEPT_MANAGER".equals(user.roleCode()) &&
-                        !java.util.Objects.equals(owner.departmentId(), user.departmentId()))
-                    throw new BusinessException(ErrorCode.FORBIDDEN);
-                if ("TEAM_LEADER".equals(user.roleCode()) &&
-                        !java.util.Objects.equals(owner.teamId(), user.teamId()))
-                    throw new BusinessException(ErrorCode.FORBIDDEN);
-            } else if (!mayAssign && !"DEPT_MANAGER".equals(user.roleCode()) &&
-                    !"TEAM_LEADER".equals(user.roleCode()) && !ownerId.equals(user.id())) {
-                throw new BusinessException(ErrorCode.FORBIDDEN);
-            }
-        }
+
+        unique.forEach(this::requireActiveUser);
         return new ArrayList<>(unique);
     }
 
@@ -1084,7 +1138,7 @@ public class CrmService {
                 rs.getInt("annual_used"), rs.getInt("annual_total"), rs.getBoolean("sensitive"),
                 ownerIds(rs), ownerNames(rs), rs.getString("business_credit_code"),
                 rs.getObject("last_follow_up_at", LocalDate.class),
-                rs.getObject("member_joined_at", LocalDate.class), rs.getString("member_status"));
+                rs.getObject("member_joined_at", LocalDate.class), rs.getString("member_status"), memberFields(rs));
     }
 
     private static List<Long> ownerIds(ResultSet rs) throws SQLException {
@@ -1229,11 +1283,6 @@ public class CrmService {
                 Boolean.class, teamId, departmentId))) invalid("团队与部门不匹配");
     }
 
-    private Long singleCompanyId() {
-        List<Long> ids = jdbc.queryForList("SELECT id FROM companies ORDER BY id LIMIT 2", Long.class);
-        return ids.size() == 1 ? ids.get(0) : null;
-    }
-
     void history(Long customerId, Long actorId, String action, String summary,
             List<AuditChangeDto> changes) {
         Map<String, Object> detail = new LinkedHashMap<>();
@@ -1355,7 +1404,7 @@ public class CrmService {
 
     private static String optional(String value, int max, String fallback) {
         String clean = value == null ? fallback : value.trim();
-        if (clean.length() > max) invalid("字段长度不能超过 " + max);
+        if (clean != null && clean.length() > max) invalid("字段长度不能超过 " + max);
         return clean;
     }
 

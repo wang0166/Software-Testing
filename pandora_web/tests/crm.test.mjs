@@ -224,7 +224,7 @@ test('客户筛选支持协作负责人，不接受后端忽略会员状态和�
 test('跟进提醒按北京时间分组，排除已完成及取消，拒绝无效日期', async () => {
   const items = ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-17', '2026-12-17'].map((dueDate,i) =>
     ({ activityId: i+1, customerId: 5, customerName: '甲', title: '回访', dueDate, status: ['PENDING','IN_PROGRESS','PLANNED','CANCELLED','COMPLETED'][i] }));
-  globalThis.fetch = async path => { assert.equal(path, '/api/crm/follow-ups/reminders?scope=authorized&days=30'); return reply({items}); };
+  globalThis.fetch = async path => { assert.equal(path, '/api/crm/follow-ups/reminders?scope=authorized&days=3'); return reply({items}); };
   assert.deepEqual((await directory.reminders(new Date('2026-12-17T16:01:00Z'))).map(r => r.bucket), ['OVERDUE', 'TODAY', 'UPCOMING']);
   items[0].dueDate = '2026-02-30';
   await assert.rejects(directory.reminders(), /提醒/);

@@ -195,6 +195,12 @@ export const directory = {
       return { partial: true, items: data.items.map(row => ({ name: row.name, reason: '关键词匹配' })) };
     }
   },
+  async requestChange(current: Customer, name: string) {
+    const result = await post<unknown>(path(current.id) + '/change-requests',
+      { name: name.trim(), business: current.business, remark: current.remark ?? '' });
+    if (!isObject(result) || !idValue(result.id) || idValue(result.customerId) !== current.id || result.status !== 'PENDING')
+      throw new Error('服务器未确认审批申请，请刷新核对');
+  },
   async saveCustomer(draft: CustomerDraft, current?: Customer) {
     const name = draft.name.trim();
     if (!name) throw new Error('请填写客户姓名');
@@ -307,8 +313,8 @@ export const directory = {
     if (saved.kind !== 'FOLLOW_UP') throw new Error('跟进保存结果类型不正确，请刷新核对');
     return saved;
   },
-  async reminders(now = new Date(), days = 30) {
-    if (![7, 30, 90].includes(days)) throw new Error('跟进提醒天数仅支持 7、30、90 天');
+  async reminders(now = new Date(), days = 3) {
+    if (![3, 7, 30, 90].includes(days)) throw new Error('跟进提醒天数仅支持 3、7、30、90 天');
     const data = await get<unknown>('/crm/follow-ups/reminders?scope=authorized&days=' + days);
     const rows = isObject(data) ? data.items : data;
     if (!Array.isArray(rows)) throw new Error('跟进提醒列表不完整');
@@ -364,7 +370,7 @@ export const directory = {
   },
   members(filters: Filters, page: number) {
     return pageOf('/crm/mall-members', query(filters), page, row => {
-      if (!isObject(row) || !idValue(row.memberId) || !isLabel(row.memberName) || (row.customerId != null && !idValue(row.customerId)) || (row.customerName && !idValue(row.customerId))) throw new Error('商城会员资料不完整');
+      if (!isObject(row) || !idValue(row.memberId) || (row.memberName != null && typeof row.memberName !== 'string') || (row.customerId != null && !idValue(row.customerId)) || (row.customerName && !idValue(row.customerId))) throw new Error('商城会员资料不完整');
       checkTemplateFields(row, '商城会员资料不完整');
       checkLinkedFilter(filters.linked, idValue(row.customerId));
       // 仅在后端确实返回到期日字段时归一化，避免把“未返回”误当成“已返回空值”。

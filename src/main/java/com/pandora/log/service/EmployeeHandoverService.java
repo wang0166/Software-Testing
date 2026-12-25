@@ -126,8 +126,7 @@ public class EmployeeHandoverService {
         jdbc.update("UPDATE personal_tasks SET owner_id=?,updated_at=now() WHERE owner_id=? AND status<>'COMPLETED'", recipient, old);
         transfer(id, "DAILY_ITEM", "SELECT id FROM daily_items WHERE user_id=? AND completed=false", old);
         jdbc.update("UPDATE daily_items SET user_id=?,updated_at=now() WHERE user_id=? AND completed=false", recipient, old);
-        transfer(id, "CRM_CUSTOMER", "SELECT id FROM crm_customers WHERE owner_id=?", old);
-        jdbc.update("UPDATE crm_customers SET owner_id=?,updated_at=now() WHERE owner_id=?", recipient, old);
+        // 客户负责人由创始人在 CRM 分配，员工交接只转移待执行业务。
         transfer(id, "CRM_ACTIVITY", "SELECT id FROM crm_activities WHERE owner_id=? AND status NOT IN ('COMPLETED','CANCELLED')", old);
         jdbc.update("UPDATE crm_activities SET owner_id=?,updated_at=now() WHERE owner_id=? AND status NOT IN ('COMPLETED','CANCELLED')", recipient, old);
         jdbc.update("UPDATE employee_handover_batches SET status='COMPLETED',confirmed_at=now() WHERE id=?", id);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/gantt_utils.dart';
 import '../core/app_state.dart';
 import '../core/models.dart';
@@ -43,8 +43,9 @@ class _CalendarPageState extends State<CalendarPage> {
   late Future<HolidayCalendarView> _holidayViewFuture;
 
   DateTime get _monthLast => DateTime(_month.year, _month.month + 1, 0);
-  DateTime get _weekFirst => DateTime(_selected.year, _selected.month, _selected.day)
-      .subtract(Duration(days: _selected.weekday - 1));
+  DateTime get _weekFirst =>
+      DateTime(_selected.year, _selected.month, _selected.day)
+          .subtract(Duration(days: _selected.weekday - 1));
   DateTime get _rangeLast => _mode == 1
       ? _weekFirst.add(const Duration(days: 6))
       : _mode == 2
@@ -66,14 +67,16 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   void _loadHolidays({bool forceRefresh = false}) {
-    final rangeStart = _mode == 1 ? _weekFirst
-        : _mode == 2 ? _selected
-        : _month.subtract(Duration(days: _month.weekday - 1));
+    final rangeStart = _mode == 1
+        ? _weekFirst
+        : _mode == 2
+            ? _selected
+            : _month.subtract(Duration(days: _month.weekday - 1));
     final rangeEnd = _mode == 1 || _mode == 2
         ? _rangeLast
         : _monthLast.add(Duration(days: 7 - _monthLast.weekday));
-    _holidayViewFuture = (widget.holidayService ?? widget.app.holidays).loadRange(
-      rangeStart, rangeEnd, forceRefresh: forceRefresh);
+    _holidayViewFuture = (widget.holidayService ?? widget.app.holidays)
+        .loadRange(rangeStart, rangeEnd, forceRefresh: forceRefresh);
   }
 
   void _reload() {
@@ -164,9 +167,11 @@ class _CalendarPageState extends State<CalendarPage> {
                         onTap: _openFullGantt,
                         child: const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
-                          child: Text('查看完整甘特图', style: TextStyle(
-                            color: Palette.primary, fontWeight: FontWeight.w800,
-                            decoration: TextDecoration.underline)),
+                          child: Text('查看完整甘特图',
+                              style: TextStyle(
+                                  color: Palette.primary,
+                                  fontWeight: FontWeight.w800,
+                                  decoration: TextDecoration.underline)),
                         ),
                       ),
                     ),
@@ -180,11 +185,14 @@ class _CalendarPageState extends State<CalendarPage> {
 
   Future<void> _pickDate() async {
     final picked = await showDatePicker(
-      context: context, initialDate: _selected,
-      firstDate: DateTime(2020), lastDate: DateTime(2100),
+      context: context,
+      initialDate: _selected,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
       initialDatePickerMode: DatePickerMode.year,
       helpText: '选择年、月、日',
-      cancelText: '取消', confirmText: '确定',
+      cancelText: '取消',
+      confirmText: '确定',
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -211,21 +219,36 @@ class _CalendarPageState extends State<CalendarPage> {
                     key: const Key('calendar_date_picker'),
                     onTap: _pickDate,
                     borderRadius: BorderRadius.circular(18),
-                    child: Padding(padding: const EdgeInsets.symmetric(vertical: 9), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Flexible(child: Text(_periodText, textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Palette.deep))),
-                      const SizedBox(width: 5), const Icon(Icons.arrow_drop_down_circle_outlined, size: 19, color: Palette.primary),
-                    ])),
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 9),
+                        child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Flexible(
+                                  child: Text(_periodText,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w900,
+                                          color: Palette.deep))),
+                              const SizedBox(width: 5),
+                              const Icon(Icons.arrow_drop_down_circle_outlined,
+                                  size: 19, color: Palette.primary),
+                            ])),
                   ),
                 ),
                 TextButton(
                   onPressed: _goToday,
                   style: TextButton.styleFrom(
                     minimumSize: Size.zero,
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     foregroundColor: Palette.primary,
                   ),
-                  child: const Text('今天', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+                  child: const Text('今天',
+                      style:
+                          TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
                 ),
                 IconButton(
                   tooltip: '下一时间段',
@@ -274,8 +297,8 @@ class _CalendarPageState extends State<CalendarPage> {
               children: [
                 _Legend(color: Color(0xFFC7D9EC), label: '进行中'),
                 _Legend(color: Color(0xFFC7E5DD), label: '已完成'),
-                Text('休 / 班 · 法定调休', style: TextStyle(
-                  color: Palette.muted, fontSize: 10)),
+                Text('休 / 班 · 法定调休',
+                    style: TextStyle(color: Palette.muted, fontSize: 10)),
               ],
             ),
           ],
@@ -307,7 +330,8 @@ class _CalendarPageState extends State<CalendarPage> {
         },
       );
 
-  Widget _calendarContents(HolidayCalendarView? holidays) => FutureBuilder<List<TaskItem>>(
+  Widget _calendarContents(HolidayCalendarView? holidays) =>
+      FutureBuilder<List<TaskItem>>(
         future: _receivedTasks,
         builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
@@ -323,27 +347,32 @@ class _CalendarPageState extends State<CalendarPage> {
             );
           }
           final tasks = snapshot.data ?? <TaskItem>[];
-          return _mode == 2 ? _dayView(tasks, holidays) : _weeksView(tasks, holidays);
+          return _mode == 2
+              ? _dayView(tasks, holidays)
+              : _weeksView(tasks, holidays);
         },
       );
 
   // 以独立页面打开完整甘特图，而不是把月历直接替换掉。
   void _openFullGantt() {
-    Navigator.push(context, MaterialPageRoute<void>(
-      builder: (_) => CalendarPage(
-        app: widget.app, initialMode: 3, initialDate: _selected,
-        onTaskViewed: widget.onTaskViewed,
-        holidayService: widget.holidayService),
-    ));
+    Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => CalendarPage(
+              app: widget.app,
+              initialMode: 3,
+              initialDate: _selected,
+              onTaskViewed: widget.onTaskViewed,
+              holidayService: widget.holidayService),
+        ));
   }
 
   Widget _weeksView(List<TaskItem> tasks, HolidayCalendarView? holidays) {
     final first = _mode == 0
         ? _month.subtract(Duration(days: _month.weekday - 1))
         : _weekFirst;
-    final totalDays = _mode == 1
-        ? 7
-        : ((_monthLast.day + _month.weekday - 1 + 6) ~/ 7) * 7;
+    final totalDays =
+        _mode == 1 ? 7 : ((_monthLast.day + _month.weekday - 1 + 6) ~/ 7) * 7;
     final numberOfWeeks = totalDays ~/ 7;
     return StoryCard(
       padding: const EdgeInsets.fromLTRB(12, 17, 12, 18),
@@ -352,13 +381,23 @@ class _CalendarPageState extends State<CalendarPage> {
         children: [
           Row(
             children: [
-              for (final name in const ['周一', '周二', '周三', '周四', '周五', '周六', '周日'])
+              for (final name in const [
+                '周一',
+                '周二',
+                '周三',
+                '周四',
+                '周五',
+                '周六',
+                '周日'
+              ])
                 Expanded(
                   child: Center(
-                    child: Text(name, style: const TextStyle(
-                      color: Palette.deep, fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                    )),
+                    child: Text(name,
+                        style: const TextStyle(
+                          color: Palette.deep,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        )),
                   ),
                 ),
             ],
@@ -383,34 +422,38 @@ class _CalendarPageState extends State<CalendarPage> {
   // iOS-like month grid: show two task titles in each day, then +N.
   // The calendar never has an independent vertical task scrollbar.
   Widget _weekRow(DateTime weekFirst, List<TaskItem> tasks,
-      HolidayCalendarView? holidays) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 5),
-    decoration: const BoxDecoration(
-      border: Border(bottom: BorderSide(color: Palette.divider)),
-    ),
-    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      for (var i = 0; i < 7; i++)
-        Expanded(child: _dateCell(weekFirst.add(Duration(days: i)), tasks, holidays)),
-    ]),
-  );
+          HolidayCalendarView? holidays) =>
+      Container(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Palette.divider)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (var i = 0; i < 7; i++)
+            Expanded(
+                child: _dateCell(
+                    weekFirst.add(Duration(days: i)), tasks, holidays)),
+        ]),
+      );
 
-  Widget _dateCell(DateTime date, List<TaskItem> tasks,
-      HolidayCalendarView? holidays) {
+  Widget _dateCell(
+      DateTime date, List<TaskItem> tasks, HolidayCalendarView? holidays) {
     final key = dayString(date);
     final holiday = holidays?.on(date);
     final selected = key == dayString(_selected);
     final today = key == todayChina;
-    final inMonth = _mode == 1 ||
-      (date.year == _month.year && date.month == _month.month);
-    final matches = buildGanttSpans(tasks, date, date)
-      .map((span) => span.task).toList();
+    final inMonth =
+        _mode == 1 || (date.year == _month.year && date.month == _month.month);
+    final matches =
+        buildGanttSpans(tasks, date, date).map((span) => span.task).toList();
     const visibleLimit = 2;
     final remaining = matches.length - visibleLimit;
     return InkWell(
       key: ValueKey('calendar_day_$key'),
       borderRadius: BorderRadius.circular(22),
       onTap: () => setState(() {
-        final changedMonth = _month.year != date.year || _month.month != date.month;
+        final changedMonth =
+            _month.year != date.year || _month.month != date.month;
         _selected = date;
         _month = DateTime(date.year, date.month);
         if (changedMonth) _reload();
@@ -427,56 +470,84 @@ class _CalendarPageState extends State<CalendarPage> {
           borderRadius: BorderRadius.circular(22),
         ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-          SizedBox(height: 26, child: Stack(children: [
-            Center(child: Container(
-              width: 26, height: 26, alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: selected ? Palette.primary
-                    : today ? Palette.sage : Colors.transparent,
-                borderRadius: BorderRadius.circular(13),
-              ),
-              child: Text('${date.day}', style: TextStyle(
-                fontSize: 12, fontWeight: FontWeight.w800,
-                color: selected ? Colors.white
-                  : inMonth ? Palette.deep : Palette.muted,
-              )),
-            )),
-            if (inMonth && holiday?.dayTypeLabel.isNotEmpty == true)
-              Positioned(right: 0, top: 0,
-                child: HolidayDayBadge(day: holiday)),
-          ])),
-          if (inMonth && holiday != null && holiday.festivalLabel.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: HolidayFestivalLabel(day: holiday),
-            ),
-          const SizedBox(height: 4),
-          for (final task in matches.take(visibleLimit))
-            Padding(padding: const EdgeInsets.only(bottom: 3), child: Material(
-              color: _barColor(task.status),
-              borderRadius: BorderRadius.circular(3),
-              child: InkWell(
-                onTap: () => _showTaskDetails(task),
-                child: Padding(padding: const EdgeInsets.symmetric(
-                    horizontal: 3, vertical: 3), child: Text(
-                  task.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700,
-                    color: _barInk(task.status)),
-                )),
-              ),
-            )),
-          if (remaining > 0)
-            InkWell(
-              key: Key('calendar_more_$key'),
-              onTap: _openFullGantt,
-              child: Text('+$remaining', textAlign: TextAlign.center,
-                style: const TextStyle(color: Palette.primary,
-                  fontSize: 11, fontWeight: FontWeight.w900)),
-            ),
-        ]),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                  height: 26,
+                  child: Stack(children: [
+                    Center(
+                        child: Container(
+                      width: 26,
+                      height: 26,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? Palette.primary
+                            : today
+                                ? Palette.sage
+                                : Colors.transparent,
+                        borderRadius: BorderRadius.circular(13),
+                      ),
+                      child: Text('${date.day}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: selected
+                                ? Colors.white
+                                : inMonth
+                                    ? Palette.deep
+                                    : Palette.muted,
+                          )),
+                    )),
+                    if (inMonth && holiday?.dayTypeLabel.isNotEmpty == true)
+                      Positioned(
+                          right: 0,
+                          top: 0,
+                          child: HolidayDayBadge(day: holiday)),
+                  ])),
+              if (inMonth &&
+                  holiday != null &&
+                  holiday.festivalLabel.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: HolidayFestivalLabel(day: holiday),
+                ),
+              const SizedBox(height: 4),
+              for (final task in matches.take(visibleLimit))
+                Padding(
+                    padding: const EdgeInsets.only(bottom: 3),
+                    child: Material(
+                      color: _barColor(task.status),
+                      borderRadius: BorderRadius.circular(3),
+                      child: InkWell(
+                        onTap: () => _showTaskDetails(task),
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 3, vertical: 3),
+                            child: Text(
+                              task.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  color: _barInk(task.status)),
+                            )),
+                      ),
+                    )),
+              if (remaining > 0)
+                InkWell(
+                  key: Key('calendar_more_$key'),
+                  onTap: _openFullGantt,
+                  child: Text('+$remaining',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: Palette.primary,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w900)),
+                ),
+            ]),
       ),
     );
   }
@@ -492,7 +563,10 @@ class _CalendarPageState extends State<CalendarPage> {
             const Divider(height: 28),
             const Text(
               '这一天进行的任务',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: Palette.deep),
+              style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: Palette.deep),
             ),
             const SizedBox(height: 10),
             for (final span in todaySpans)
@@ -507,21 +581,23 @@ class _CalendarPageState extends State<CalendarPage> {
   }
 
   Widget _dayTaskTile(TaskItem task) => Material(
-    color: _barColor(task.status),
-    borderRadius: BorderRadius.circular(18),
-    clipBehavior: Clip.antiAlias,
-    child: ListTile(
-      dense: true,
-      visualDensity: const VisualDensity(vertical: -1),
-      onTap: () => _showTaskDetails(task),
-      leading: const Icon(Icons.event_note_outlined, color: Palette.deep),
-      title: Text(task.name,
-        maxLines: 1, overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-      subtitle: Text(task.status == 'COMPLETED' ? '已完成' : '进行中'),
-      trailing: const Icon(Icons.chevron_right_rounded),
-    ),
-  );
+        color: _barColor(task.status),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          dense: true,
+          visualDensity: const VisualDensity(vertical: -1),
+          onTap: () => _showTaskDetails(task),
+          leading: const Icon(Icons.event_note_outlined, color: Palette.deep),
+          title: Text(task.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style:
+                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+          subtitle: Text(task.status == 'COMPLETED' ? '已完成' : '进行中'),
+          trailing: const Icon(Icons.chevron_right_rounded),
+        ),
+      );
 
   Color _barColor(String status) {
     switch (status) {
@@ -555,7 +631,8 @@ class _CalendarPageState extends State<CalendarPage> {
             );
           }
           if (snapshot.hasError) {
-            return ErrorPanel(error: snapshot.error!, onRetry: () => setState(_reload));
+            return ErrorPanel(
+                error: snapshot.error!, onRetry: () => setState(_reload));
           }
           final start = _mode == 1 ? _weekFirst : _month;
           final end = _mode == 1 ? _rangeLast : _monthLast;
@@ -599,9 +676,11 @@ class _CalendarPageState extends State<CalendarPage> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('派发任务详情', style: TextStyle(color: Palette.muted, fontSize: 12)),
+                const Text('派发任务详情',
+                    style: TextStyle(color: Palette.muted, fontSize: 12)),
                 const SizedBox(height: 9),
-                Text(task.name, style: Theme.of(sheetContext).textTheme.titleLarge),
+                Text(task.name,
+                    style: Theme.of(sheetContext).textTheme.titleLarge),
                 const SizedBox(height: 12),
                 Text(task.details,
                     style: const TextStyle(color: Palette.deep, height: 1.6)),
@@ -638,7 +717,9 @@ class _CalendarPageState extends State<CalendarPage> {
         Text(
           '${_selected.month}月${_selected.day}日 · 任务安排',
           style: const TextStyle(
-            fontSize: 16, fontWeight: FontWeight.w800, color: Palette.deep,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: Palette.deep,
           ),
         ),
         if (holidays?.on(_selected) != null) ...[
@@ -665,19 +746,21 @@ class _CalendarPageState extends State<CalendarPage> {
               borderRadius: BorderRadius.circular(18),
             ),
             child: Row(children: [
-              const Icon(Icons.task_alt_rounded, color: Palette.primary, size: 19),
+              const Icon(Icons.task_alt_rounded,
+                  color: Palette.primary, size: 19),
               const SizedBox(width: 9),
-              Expanded(child: Text('当天共有 $taskCount 项任务',
-                style: const TextStyle(color: Palette.deep, fontWeight: FontWeight.w700))),
+              Expanded(
+                  child: Text('当天共有 $taskCount 项任务',
+                      style: const TextStyle(
+                          color: Palette.deep, fontWeight: FontWeight.w700))),
             ]),
           ),
         const SizedBox(height: 8),
         Text('日期 $selected · 仅显示已授权的任务安排',
-          style: const TextStyle(color: Palette.muted, fontSize: 11)),
+            style: const TextStyle(color: Palette.muted, fontSize: 11)),
       ],
     );
   }
-
 }
 
 class _Legend extends StatelessWidget {
@@ -696,7 +779,8 @@ class _Legend extends StatelessWidget {
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           ),
           const SizedBox(width: 6),
-          Text(label, style: const TextStyle(color: Palette.muted, fontSize: 11)),
+          Text(label,
+              style: const TextStyle(color: Palette.muted, fontSize: 11)),
         ],
       );
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/app_state.dart';
@@ -32,7 +32,8 @@ void main() {
 
   testWidgets('底部导航不显示问题或任务角标', (tester) async {
     final app = AppState();
-    await tester.runAsync(() => app.login('leader', MockRepository.demoPassword));
+    await tester
+        .runAsync(() => app.login('leader', MockRepository.demoPassword));
     await tester.pumpWidget(MaterialApp(home: ShellPage(app: app)));
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.byKey(const Key('main_view_issue_badge')), findsNothing);

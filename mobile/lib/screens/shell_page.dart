@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import '../core/app_state.dart';
 import '../core/theme.dart';
@@ -15,7 +15,8 @@ import 'profile_page.dart';
 class ShellPage extends StatefulWidget {
   final AppState app;
   const ShellPage({super.key, required this.app});
-  @override State<ShellPage> createState() => _ShellPageState();
+  @override
+  State<ShellPage> createState() => _ShellPageState();
 }
 
 class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
@@ -33,12 +34,18 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
 
   static const labels = ['首页', '公司', '日志', 'AI地图', '我的'];
   static const icons = [
-    Icons.home_outlined, Icons.business_center_outlined, Icons.edit_note_outlined,
-    Icons.bubble_chart_outlined, Icons.face_outlined,
+    Icons.home_outlined,
+    Icons.business_center_outlined,
+    Icons.edit_note_outlined,
+    Icons.bubble_chart_outlined,
+    Icons.face_outlined,
   ];
   static const selectedIcons = [
-    Icons.home_rounded, Icons.business_center_rounded, Icons.edit_note_rounded,
-    Icons.bubble_chart_rounded, Icons.face_rounded,
+    Icons.home_rounded,
+    Icons.business_center_rounded,
+    Icons.edit_note_rounded,
+    Icons.bubble_chart_rounded,
+    Icons.face_rounded,
   ];
 
   @override
@@ -78,7 +85,8 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
     if (assignmentId <= 0) return;
     _openedThisSession.add(assignmentId);
     if (_unreadTaskIds.contains(assignmentId)) {
-      setState(() => _unreadTaskIds = {..._unreadTaskIds}..remove(assignmentId));
+      setState(
+          () => _unreadTaskIds = {..._unreadTaskIds}..remove(assignmentId));
     }
     unawaited(_taskReads.markViewed(assignmentId).catchError((Object _) {
       // 本地写入失败时不伪造同步成功。
@@ -171,47 +179,62 @@ class _ShellPageState extends State<ShellPage> with WidgetsBindingObserver {
           color: Colors.white,
           border: const Border(top: BorderSide(color: Palette.divider)),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(23)),
-          boxShadow: [BoxShadow(color: Palette.primary.withValues(alpha: .07),
-            blurRadius: 20, offset: const Offset(0, -4))],
+          boxShadow: [
+            BoxShadow(
+                color: Palette.primary.withValues(alpha: .07),
+                blurRadius: 20,
+                offset: const Offset(0, -4))
+          ],
         ),
-        child: SafeArea(top: false, child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
-          child: Row(children: [
-            for (var i = 0; i < labels.length; i++)
-              Expanded(child: InkWell(
-                key: Key('nav_$i'),
-                borderRadius: BorderRadius.circular(19),
-                onTap: () => _selectMainTab(i),
-                child: Semantics(
-                  button: true, selected: _index == i,
-                  label: labels[i],
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: 46, height: 34,
-                      decoration: BoxDecoration(
-                        color: _index == i ? Palette.rose : Colors.transparent,
-                        borderRadius: BorderRadius.circular(17)),
-                      child: Icon(
-                        _index == i ? selectedIcons[i] : icons[i],
-                        color: _index == i ? Palette.primary : Palette.muted,
-                        size: 22,
-                      ),
+        child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+              child: Row(children: [
+                for (var i = 0; i < labels.length; i++)
+                  Expanded(
+                      child: InkWell(
+                    key: Key('nav_$i'),
+                    borderRadius: BorderRadius.circular(19),
+                    onTap: () => _selectMainTab(i),
+                    child: Semantics(
+                      button: true,
+                      selected: _index == i,
+                      label: labels[i],
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 200),
+                          width: 46,
+                          height: 34,
+                          decoration: BoxDecoration(
+                              color: _index == i
+                                  ? Palette.rose
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(17)),
+                          child: Icon(
+                            _index == i ? selectedIcons[i] : icons[i],
+                            color:
+                                _index == i ? Palette.primary : Palette.muted,
+                            size: 22,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(labels[i],
+                            maxLines: 1,
+                            style: TextStyle(
+                              color:
+                                  _index == i ? Palette.primary : Palette.muted,
+                              fontSize: 11,
+                              fontWeight: _index == i
+                                  ? FontWeight.w900
+                                  : FontWeight.w600,
+                            )),
+                        const SizedBox(height: 2),
+                      ]),
                     ),
-                    const SizedBox(height: 3),
-                    Text(labels[i], maxLines: 1,
-                      style: TextStyle(
-                        color: _index == i ? Palette.primary : Palette.muted,
-                        fontSize: 11,
-                        fontWeight: _index == i
-                          ? FontWeight.w900 : FontWeight.w600,
-                      )),
-                    const SizedBox(height: 2),
-                  ]),
-                ),
-              )),
-          ]),
-        )),
+                  )),
+              ]),
+            )),
       ),
     );
   }

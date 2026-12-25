@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme.dart';
@@ -36,8 +36,10 @@ class PersonalBoardStorage {
       // The user can now edit their titles and details in the new editor.
       final legacy = prefs.getStringList('pandora_board_notes_${userId}_03');
       if (legacy != null && legacy.isNotEmpty) {
-        return legacy.take(10).map((note) =>
-          PersonalBoardEntry(title: note, detail: '')).toList();
+        return legacy
+            .take(10)
+            .map((note) => PersonalBoardEntry(title: note, detail: ''))
+            .toList();
       }
       return null;
     }
@@ -70,7 +72,8 @@ class PersonalBoardEditorPage extends StatefulWidget {
   });
 
   @override
-  State<PersonalBoardEditorPage> createState() => _PersonalBoardEditorPageState();
+  State<PersonalBoardEditorPage> createState() =>
+      _PersonalBoardEditorPageState();
 }
 
 class _PersonalBoardEditorPageState extends State<PersonalBoardEditorPage> {
@@ -175,77 +178,86 @@ class _PersonalBoardEditorPageState extends State<PersonalBoardEditorPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('编辑个人10大信息')),
-    body: SafeArea(
-      child: Column(children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          color: const Color(0xFFE7EEF2),
-          child: const Text(
-            '可随时修改标题和工作细节、调整顺序、删除或新增，最多10条。'
-            '\n当前编辑的是本人四宫格的展示信息，保存在本机；不会擅自改动服务端任务或他人的数据。',
-            style: TextStyle(fontSize: 12, color: Palette.deep, height: 1.55),
-          ),
-        ),
-        Expanded(
-          child: _entries.isEmpty
-              ? const Center(child: Text('暂无个人重点信息，点击下方添加'))
-              : ReorderableListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  buildDefaultDragHandles: true,
-                  itemCount: _entries.length,
-                  onReorderItem: (oldIndex, newIndex) {
-                    setState(() {
-                      final moved = _entries.removeAt(oldIndex);
-                      _entries.insert(newIndex, moved);
-                    });
-                  },
-                  itemBuilder: (context, index) {
-                    final item = _entries[index];
-                    return Card(
-                      key: ObjectKey(item),
-                      margin: const EdgeInsets.only(bottom: 8),
-                      color: Colors.white,
-                      child: ListTile(
-                        leading: CircleAvatar(
-                          radius: 15,
-                          backgroundColor: const Color(0xFFE2EEED),
-                          child: Text('${index + 1}', style: const TextStyle(
-                            color: Palette.deep, fontSize: 12)),
-                        ),
-                        title: Text(item.title, maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
-                        subtitle: Text(item.detail.isEmpty ? '未填写细节' : item.detail,
-                          maxLines: 2, overflow: TextOverflow.ellipsis),
-                        onTap: () => _editAt(index),
-                        trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 19),
-                          tooltip: '删除此条',
-                          onPressed: () => setState(() => _entries.removeAt(index)),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-        Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(children: [
-            Expanded(child: OutlinedButton.icon(
-              onPressed: _entries.length >= 10 ? null : () => _editAt(),
-              icon: const Icon(Icons.add),
-              label: Text('新增信息 (${_entries.length}/10)'),
-            )),
-            const SizedBox(width: 10),
-            Expanded(child: FilledButton(
-              onPressed: _saving ? null : _save,
-              child: const Text('保存面板内容'),
-            )),
+        appBar: AppBar(title: const Text('编辑个人10大信息')),
+        body: SafeArea(
+          child: Column(children: [
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              color: const Color(0xFFE7EEF2),
+              child: const Text(
+                '可随时修改标题和工作细节、调整顺序、删除或新增，最多10条。'
+                '\n当前编辑的是本人四宫格的展示信息，保存在本机；不会擅自改动服务端任务或他人的数据。',
+                style:
+                    TextStyle(fontSize: 12, color: Palette.deep, height: 1.55),
+              ),
+            ),
+            Expanded(
+              child: _entries.isEmpty
+                  ? const Center(child: Text('暂无个人重点信息，点击下方添加'))
+                  : ReorderableListView.builder(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                      buildDefaultDragHandles: true,
+                      itemCount: _entries.length,
+                      onReorderItem: (oldIndex, newIndex) {
+                        setState(() {
+                          final moved = _entries.removeAt(oldIndex);
+                          _entries.insert(newIndex, moved);
+                        });
+                      },
+                      itemBuilder: (context, index) {
+                        final item = _entries[index];
+                        return Card(
+                          key: ObjectKey(item),
+                          margin: const EdgeInsets.only(bottom: 8),
+                          color: Colors.white,
+                          child: ListTile(
+                            leading: CircleAvatar(
+                              radius: 15,
+                              backgroundColor: const Color(0xFFE2EEED),
+                              child: Text('${index + 1}',
+                                  style: const TextStyle(
+                                      color: Palette.deep, fontSize: 12)),
+                            ),
+                            title: Text(item.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800)),
+                            subtitle: Text(
+                                item.detail.isEmpty ? '未填写细节' : item.detail,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis),
+                            onTap: () => _editAt(index),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline, size: 19),
+                              tooltip: '删除此条',
+                              onPressed: () =>
+                                  setState(() => _entries.removeAt(index)),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(children: [
+                Expanded(
+                    child: OutlinedButton.icon(
+                  onPressed: _entries.length >= 10 ? null : () => _editAt(),
+                  icon: const Icon(Icons.add),
+                  label: Text('新增信息 (${_entries.length}/10)'),
+                )),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: const Text('保存面板内容'),
+                )),
+              ]),
+            ),
           ]),
         ),
-      ]),
-    ),
-  );
+      );
 }

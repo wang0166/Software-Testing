@@ -64,7 +64,9 @@ public final class MobileDtos {
             String realName,
             String role,
             Long departmentId,
+            String departmentName,
             Long teamId,
+            String teamName,
             List<String> permissions) {
     }
 

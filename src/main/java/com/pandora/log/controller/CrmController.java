@@ -14,6 +14,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.pandora.log.common.ApiResponse;
 import com.pandora.log.common.PageResult;
 import com.pandora.log.dto.CrmDtos.ActivityDto;
+import com.pandora.log.dto.CrmDtos.ChangeDecision;
+import com.pandora.log.dto.CrmDtos.ChangeRequestDto;
+import com.pandora.log.dto.CrmDtos.ProfileChange;
 import com.pandora.log.dto.CrmDtos.BenefitDto;
 import com.pandora.log.dto.CrmDtos.BenefitRequest;
 import com.pandora.log.dto.CrmDtos.CreateActivityRequest;
@@ -63,6 +66,11 @@ public class CrmController {
                 memberStatus, followedWithinDays, withoutFollowUp, page, size));
     }
 
+    @GetMapping("/customers/{customerId}")
+    public ApiResponse<CustomerDto> customer(@PathVariable Long customerId) {
+        return ApiResponse.success(service.customer(customerId));
+    }
+
     @PostMapping("/customers")
     public ApiResponse<CustomerDto> createCustomer(@RequestBody CreateCustomerRequest request) {
         return ApiResponse.success(service.createCustomer(request));
@@ -77,6 +85,22 @@ public class CrmController {
     public ApiResponse<CustomerDto> updateCustomer(@PathVariable Long customerId,
             @RequestBody CreateCustomerRequest request) {
         return ApiResponse.success(service.updateCustomer(customerId, request));
+    }
+
+    @PostMapping("/customers/{customerId}/change-requests")
+    public ApiResponse<ChangeRequestDto> submitChange(@PathVariable Long customerId, @RequestBody ProfileChange input) {
+        return ApiResponse.success(service.submitChange(customerId, input));
+    }
+
+    @GetMapping("/change-requests")
+    public ApiResponse<PageResult<ChangeRequestDto>> changes(@RequestParam(required = false) String status,
+            @RequestParam(required = false) Integer page, @RequestParam(required = false) Integer size) {
+        return ApiResponse.success(service.changeRequests(status, page, size));
+    }
+
+    @PostMapping("/change-requests/{id}/review")
+    public ApiResponse<ChangeRequestDto> review(@PathVariable Long id, @RequestBody ChangeDecision input) {
+        return ApiResponse.success(service.reviewChange(id, input));
     }
 
     @GetMapping("/owners")

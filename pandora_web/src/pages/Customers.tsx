@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { directory, type Customer } from '../api/directory';
-import { Icon } from '../components/Icon';
 import { Empty, Modal, useToast } from '../components/ui';
 import { useAsync } from '../hooks/hooks';
 import { formatFen, templateText, TemplateText } from './CrmView';
 import { Facts, FiltersBar, Loaded, Records, Switch, provided, useRecords } from './DirectoryView';
-import { Assignment, Contacts, CustomerEditor } from './CustomerEditors';
+import { Assignment, Contacts, CustomerChangeEditor } from './CustomerEditors';
 import { MallPanel, Orders, mallTabs } from './MallManagement';
 import { CustomerBenefits } from './MemberBenefits';
 import { ProfileFooterActions, ProfileFooterProvider } from './ProfileFooter';
@@ -38,7 +37,7 @@ export function Customers() {
 function CustomerDirectory() {
   const result = useRecords(directory.customers);
   const [current, setCurrent] = useState<Customer>();
-  const [editor, setEditor] = useState<'new' | 'edit' | 'MALL'>();
+  const [editor, setEditor] = useState<'edit' | 'MALL'>();
   const toast = useToast();
   const close = () => setEditor(undefined);
   const saved = (value: Customer) => {
@@ -52,7 +51,7 @@ function CustomerDirectory() {
   return <section className="pd-card">
     <div className="pd-card-head">
       <h3 className="pd-sub">客户档案</h3>
-      <button className="pd-btn primary" onClick={() => setEditor('new')}><Icon name="plus" />新增客户</button></div>
+    </div>
     <FiltersBar search={result.search} placeholder="客户姓名或用户名称">
       <span className="pd-hint">按客户姓名或用户名称查找；客户姓名用于档案识别与导入匹配，用户名称仅取接口返回的商城字段。</span>
     </FiltersBar>
@@ -63,7 +62,9 @@ function CustomerDirectory() {
       <button className="pd-btn text" onClick={() => setCurrent(item)}>查看档案</button>,
     ]} />
     {current && <Profile key={current.id} item={current} close={() => setCurrent(undefined)} open={setEditor} refresh={result.reload} />}
-    {(editor === 'new' || editor === 'edit') ? <CustomerEditor current={editor === 'new' ? undefined : current} close={close} saved={saved} />
+    {editor === 'edit' && current ? <CustomerChangeEditor current={current} close={close} submitted={() => {
+      close(); toast.push('ok', '申请已提交，等待创始人审核');
+    }} />
       : editor && current && <Assignment current={current} close={close} saved={saved} />}
   </section>;
 }
@@ -75,7 +76,7 @@ function Profile({ item, open, close, refresh }: { item: Customer; open: (type: 
   const footer = tab === 'profile'
     ? <div className="pd-modal-actions">
       {!item.linkedMallMemberId && <button className="pd-btn" type="button" onClick={() => open('MALL')}>关联商城会员</button>}
-      <button className="pd-btn primary" type="button" onClick={() => open('edit')}>编辑客户</button>
+      <button className="pd-btn primary" type="button" onClick={() => open('edit')}>申请修改</button>
     </div>
     : (tab === 'contacts' || tab === 'benefits' || tab === 'follow')
       ? <div className="pd-modal-actions" key={tab} ref={setFooterHost} />

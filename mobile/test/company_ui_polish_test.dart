@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/app_state.dart';
@@ -23,7 +23,8 @@ void main() {
     for (var i = 0; i < 6; i++) {
       final tab = find.byKey(ValueKey('company_tab_$i'));
       expect(tab, findsOneWidget);
-      expect(tester.getTopLeft(tab).dy, closeTo(tester.getTopLeft(first).dy, 1));
+      expect(
+          tester.getTopLeft(tab).dy, closeTo(tester.getTopLeft(first).dy, 1));
     }
     expect(find.byKey(const Key('company_tabs_more_hint')), findsOneWidget);
 

@@ -1969,6 +1969,35 @@ class ApiCrmGateway implements CrmGateway {
     }
   }
 
+  Future<List<Map<String, dynamic>>> pendingChanges(int page) async {
+    final data = mapOf(await _request('GET', '/crm/change-requests',
+        query: {'status': 'PENDING', 'page': '$page', 'size': '20'}));
+    if (data['items'] is! List) throw const AppFailure('申请列表格式错误');
+    return listOf(data['items']).map((row) => mapOf(row)).toList();
+  }
+
+  Future<CrmCustomer> changeCustomer(String id) async =>
+      CrmCustomer.fromJson(await _request('GET', _customerPath(id)));
+
+  Future<void> decideChange(String id, bool approve) async {
+    final response = mapOf(await _request('POST',
+        '/crm/change-requests/${Uri.encodeComponent(id)}/review',
+        data: {'decision': approve ? 'APPROVE' : 'REJECT'}));
+    if (textOf(response['id']) != id ||
+        response['status'] != (approve ? 'APPROVED' : 'REJECTED')) {
+      throw const AppFailure('未收到审核结果，请刷新核对');
+    }
+  }
+
+  Map<String, dynamic> _followUpFields(String note) {
+    final plan = CrmFollowUpNote.parse(note);
+    if (plan.method.isEmpty) return {};
+    return {
+      'nextPlan': plan.nextPlan,
+      'nextFollowUpDate': plan.nextDate.isEmpty ? null : plan.nextDate,
+    };
+  }
+
   String _customerPath(String id) =>
       '/crm/customers/${Uri.encodeComponent(id)}';
   CrmCustomer _customerForUser(UserProfile user, CrmCustomer customer) =>
@@ -2138,7 +2167,8 @@ class ApiCrmGateway implements CrmGateway {
           'date': date,
           'status': status,
           'participantIds': participantIds,
-          'note': note
+          'note': note,
+          ..._followUpFields(note),
         });
     if (textOf(mapOf(result)['id']) != activityId) {
       throw const AppFailure('未返回更新后的业务记录');
@@ -2645,7 +2675,8 @@ class ApiCrmGateway implements CrmGateway {
       'date': date,
       'status': status,
       'participantIds': participantIds,
-      'note': note
+      'note': note,
+      if (kind == 'FOLLOW_UP') ..._followUpFields(note),
     });
     if (mapOf(result)['id'] == null) {
       throw const AppFailure('服务器未返回业务记录，不确认保存成功');

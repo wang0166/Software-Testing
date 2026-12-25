@@ -114,10 +114,10 @@ function importRow(value: unknown): ImportRow {
   }
   const id = idValue(value.id);
   if (!id) throw new Error('导入行编号无效');
-  if (['READY', 'IMPORTED'].includes(value.status) && (!isLabel(value.orderNumber) || value.paidAmountFen === null || value.customerName === null || !idValue(value.customerId))) {
+  if (['READY', 'IMPORTED'].includes(value.status) && (!isLabel(value.orderNumber) || value.customerName === null || !idValue(value.customerId))) {
     const position = isCount(value.rowNumber) ? `第 ${value.rowNumber} 行` : '可导入行';
     const order = typeof value.orderNumber === 'string' && value.orderNumber.trim() ? `（订单 ${value.orderNumber}）` : '';
-    throw new Error(`${position}${order}缺少订单编号、实付金额或明确的客户归属`);
+    throw new Error(`${position}${order}缺少订单编号或明确的客户归属`);
   }
   const hasMemberNote = Object.prototype.hasOwnProperty.call(value, 'memberNote');
   if (hasMemberNote && value.memberNote !== null && typeof value.memberNote !== 'string') throw new Error('导入预览行会员备注格式错误');

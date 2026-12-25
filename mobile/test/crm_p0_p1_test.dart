@@ -1,3 +1,4 @@
+import 'package:mobile/data/repository.dart' show AppFailure;
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -76,7 +77,7 @@ void main() {
       final managerView =
           (await gateway.customers(manager, search: 'C-002')).items.single;
       expect(managerView.businessCreditCode, isEmpty);
-      await gateway.updateCustomer(manager, 'C-002',
+      await expectLater(gateway.updateCustomer(manager, 'C-002',
           name: managerView.name,
           category: managerView.category,
           business: managerView.business,
@@ -85,7 +86,7 @@ void main() {
           linkedMallMemberId: managerView.linkedMallMemberId,
           linkedTicketCardId: managerView.linkedTicketCardId,
           remark: managerView.remark,
-          businessCreditCode: '');
+          businessCreditCode: ''), throwsA(isA<AppFailure>()));
       final after =
           (await gateway.customers(founder, search: 'C-002')).items.single;
       expect(after.businessCreditCode, before.businessCreditCode);
@@ -181,23 +182,16 @@ void main() {
           phone: '13800138000',
           email: 'buyer@example.com',
           isPrimary: false);
-      final managerContact = (await gateway.contacts(manager, 'C-002'))
-          .singleWhere((item) => item.id == realContact.id);
-      expect(managerContact.phone, '138****8000');
-      expect(managerContact.email, 'b***@example.com');
-      await gateway.saveContact(manager, 'C-002',
-          contactId: realContact.id,
-          name: '敏感字段保留测试-更新',
-          phone: managerContact.phone,
-          email: managerContact.email,
-          isPrimary: false);
+      await expectLater(gateway.contacts(manager, 'C-002'), throwsA(isA<AppFailure>()));
+      await expectLater(gateway.saveContact(manager, 'C-002',
+          contactId: realContact.id, name: '未授权修改'), throwsA(isA<AppFailure>()));
       final founderContact = (await gateway.contacts(founder, 'C-002'))
           .singleWhere((item) => item.id == realContact.id);
       expect(founderContact.phone, '13800138000');
       expect(founderContact.email, 'buyer@example.com');
     });
 
-    test('无敏感权限更新客户时不向后端提交统一社会信用代码空值', () async {
+    test('经理提交修改申请时不发送统一社会信用代码', () async {
       const manager = UserProfile(
         id: 3,
         username: 'manager',
@@ -208,7 +202,8 @@ void main() {
       FlutterSecureStorage.setMockInitialValues(
           {'pandora_access_token': 'test-token'});
       final client = MockClient((request) async {
-        expect(request.method, 'PUT');
+        expect(request.method, 'POST');
+        expect(request.url.path, '/api/crm/customers/C-002/change-requests');
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         expect(body.containsKey('businessCreditCode'), isFalse);
         return http.Response.bytes(
@@ -233,17 +228,8 @@ void main() {
       addTearDown(client.close);
       final gateway =
           ApiCrmGateway(baseUrl: 'https://example.invalid/api', client: client);
-      final updated = await gateway.updateCustomer(manager, 'C-002',
-          name: '云杉科技',
-          category: 'COMPANY',
-          business: '企业参访',
-          tier: '企业客户',
-          memberExpiresAt: '',
-          linkedMallMemberId: '',
-          linkedTicketCardId: '',
-          remark: '',
-          businessCreditCode: '');
-      expect(updated.businessCreditCode, isEmpty);
+      await gateway.requestCustomerChange(manager, 'C-002',
+          name: '云杉科技', business: '企业参访', remark: '');
     });
 
     test('联系人接口即使返回明文，移动端也按用户敏感权限脱敏展示', () async {
@@ -368,23 +354,16 @@ void main() {
           position: '采购负责人',
           phone: '13800138000',
           email: 'buyer@example.com');
-      final managerView = (await gateway.contacts(manager, 'C-002'))
-          .singleWhere((item) => item.id == created.id);
-      expect(managerView.phone, contains('*'));
-      expect(managerView.email, contains('*'));
-      await gateway.saveContact(manager, 'C-002',
-          contactId: created.id,
-          name: '采购联系人更新',
-          position: '采购负责人',
-          phone: managerView.phone,
-          email: managerView.email);
+      await expectLater(gateway.contacts(manager, 'C-002'), throwsA(isA<AppFailure>()));
+      await expectLater(gateway.saveContact(manager, 'C-002',
+          contactId: created.id, name: '未授权修改'), throwsA(isA<AppFailure>()));
       final founderView = (await gateway.contacts(founder, 'C-002'))
           .singleWhere((item) => item.id == created.id);
       expect(founderView.phone, '13800138000');
       expect(founderView.email, 'buyer@example.com');
     });
 
-    test('无敏感信息权限的联系人新建不会写入电话邮箱', () async {
+    test('经理不能直接新建联系人', () async {
       const manager = UserProfile(
         id: 3,
         username: 'manager',
@@ -393,13 +372,8 @@ void main() {
         departmentId: 3,
       );
       final gateway = DemoCrmGateway();
-      final created = await gateway.saveContact(manager, 'C-002',
-          name: '仅录姓名联系人',
-          position: '行政助理',
-          phone: '13800138000',
-          email: 'private@example.com');
-      expect(created.phone, isEmpty);
-      expect(created.email, isEmpty);
+      await expectLater(gateway.saveContact(manager, 'C-002', name: '仅录姓名联系人',
+          phone: '13800138000', email: 'private@example.com'), throwsA(isA<AppFailure>()));
     });
 
     testWidgets('旧版后端未完成电话和统一代码查重时先要求人工确认', (tester) async {

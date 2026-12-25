@@ -158,14 +158,14 @@ public final class XlsxReader {
             case "s" -> {
                 try {
                     int index = Integer.parseInt(raw.trim());
-                    yield index >= 0 && index < strings.size() ? strings.get(index).trim() : "";
+                    yield index >= 0 && index < strings.size() ? strings.get(index) : "";
                 } catch (NumberFormatException exception) {
                     yield "";
                 }
             }
             case "b" -> "1".equals(raw.trim()) ? "TRUE" : "FALSE";
             case "e" -> "";
-            default -> raw.trim();
+            default -> raw;
         };
     }
 

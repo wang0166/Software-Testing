@@ -90,11 +90,11 @@ public class CrmMallService {
     // =====================================================
 
     public PageResult<MallMemberDto> members(String keyword, String linked, Integer page, Integer size) {
-        require(MALL_READ);
+        CrmService.Scope scope = crm.customerScope(require(MALL_READ), "c");
         PageQuery pq = PageQuery.of(page, size);
         String from = " FROM crm_mall_members m LEFT JOIN crm_customers c ON c.id=m.verified_customer_id";
-        StringBuilder where = new StringBuilder(" WHERE TRUE");
-        List<Object> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder(" WHERE ").append(scope.sql());
+        List<Object> args = new ArrayList<>(scope.args());
         if (keyword != null && !keyword.isBlank()) {
             where.append(" AND (m.member_id ILIKE ? OR m.user_name ILIKE ? OR c.name ILIKE ?)");
             String pattern = "%" + keyword.trim() + "%";
@@ -112,26 +112,29 @@ public class CrmMallService {
         pageArgs.add(pq.size());
         pageArgs.add(pq.offset());
         List<MallMemberDto> items = jdbc.query("SELECT m.member_id," +
-                        "COALESCE(NULLIF(btrim(m.user_name),''),m.member_id) AS member_name," +
+                        "m.user_name AS member_name,m.user_name,m.member_note,m.member_expires_on,m.saved_amount_fen,m.activity_count,m.non_winning_count," +
                         "'' AS member_tier,'' AS masked_contact,m.created_at," +
                         "c.id AS customer_id,c.name AS customer_name" + from + where +
                         " ORDER BY m.created_at DESC,m.member_id LIMIT ? OFFSET ?",
                 (rs, i) -> new MallMemberDto(rs.getString("member_id"), rs.getString("member_name"),
                         rs.getString("member_tier"), rs.getString("masked_contact"),
                         rs.getObject("created_at", OffsetDateTime.class),
-                        nullableLong(rs, "customer_id"), rs.getString("customer_name")),
+                        nullableLong(rs, "customer_id"), rs.getString("customer_name"),
+                        rs.getObject("member_expires_on", LocalDate.class), CrmService.memberFields(rs)),
                 pageArgs.toArray());
         return new PageResult<>(total == null ? 0 : total, pq.page(), pq.size(), items);
     }
 
     public PageResult<MallOrderRowDto> orders(String keyword, String linked, Integer page, Integer size) {
-        require(MALL_READ);
+        CurrentUser user = require(MALL_READ);
+        CrmService.Scope scope = crm.customerScope(user, "oc");
         PageQuery pq = PageQuery.of(page, size);
-        StringBuilder where = new StringBuilder(" WHERE TRUE");
-        List<Object> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder(" WHERE ").append(scope.sql());
+        List<Object> args = new ArrayList<>(scope.args());
+        if ("ADMIN".equals(user.roleCode())) where = new StringBuilder(" WHERE (oc.id IS NULL OR (" + scope.sql() + "))");
         if (keyword != null && !keyword.isBlank()) {
             where.append(" AND (o.order_number ILIKE ? OR o.product_summary ILIKE ? " +
-                    "OR m.user_name ILIKE ? OR o.member_id ILIKE ? OR oc.name ILIKE ?)");
+                    "OR o.user_name ILIKE ? OR o.member_id ILIKE ? OR oc.name ILIKE ?)");
             String pattern = "%" + keyword.trim() + "%";
             for (int i = 0; i < 5; i++) args.add(pattern);
         }
@@ -150,7 +153,7 @@ public class CrmMallService {
     public PageResult<CandidateDto> orderCandidates(Long orderId, String keyword, Integer page,
             Integer size) {
         CurrentUser user = require(MALL_READ);
-        requireOrder(orderId);
+        requireOrderAccess(orderId, user);
         PageQuery pq = PageQuery.of(page, size);
         CrmService.Scope scope = crm.customerScope(user, "c");
         StringBuilder where = new StringBuilder(" WHERE ").append(scope.sql());
@@ -181,6 +184,7 @@ public class CrmMallService {
                         "WHERE id=? FOR UPDATE", (rs, i) -> new OrderLinkRow(rs.getLong("id"),
                         nullableLong(rs, "customer_id"), rs.getString("order_number")), orderId)
                 .stream().findFirst().orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE));
+        requireOrderAccess(orderId, user);
         if (order.customerId() != null) {
             if (order.customerId().equals(request.customerId())) return orderRow(orderId);
             throw new BusinessException(ErrorCode.DATA_CONFLICT, "订单已关联其他客户，不能自动改绑");
@@ -199,10 +203,10 @@ public class CrmMallService {
     // =====================================================
 
     public PageResult<ImportBatchDto> batches(String keyword, Integer page, Integer size) {
-        require(IMPORT_WRITE);
+        CurrentUser user = require(IMPORT_WRITE);
         PageQuery pq = PageQuery.of(page, size);
-        StringBuilder where = new StringBuilder(" WHERE TRUE");
-        List<Object> args = new ArrayList<>();
+        StringBuilder where = new StringBuilder(" WHERE b.operator_id=?");
+        List<Object> args = new ArrayList<>(List.of(user.id()));
         if (keyword != null && !keyword.isBlank()) {
             where.append(" AND (b.file_name ILIKE ? OR b.batch_no ILIKE ?)");
             String pattern = "%" + keyword.trim() + "%";
@@ -243,7 +247,7 @@ public class CrmMallService {
         pageArgs.add(pq.size());
         pageArgs.add(pq.offset());
         List<ImportRowDto> items = jdbc.query("SELECT r.id,r.source_row_number,r.order_number,r.status," +
-                        "r.customer_id,c.name AS customer_name,r.parsed_data,r.validation_errors," +
+                        "r.customer_id,c.name AS customer_name,r.raw_data->>'会员备注' AS member_note,r.parsed_data,r.validation_errors," +
                         "r.match_type,r.match_reasons FROM crm_mall_import_rows r " +
                         "LEFT JOIN crm_customers c ON c.id=r.customer_id" + where +
                         " ORDER BY r.source_row_number LIMIT ? OFFSET ?",
@@ -254,6 +258,7 @@ public class CrmMallService {
     public PageResult<ImportRowCandidateDto> rowCandidates(Long batchId, Long rowId, String keyword,
             Integer page, Integer size) {
         CurrentUser user = require(IMPORT_WRITE);
+        loadBatch(batchId);
         requireRow(batchId, rowId);
         PageQuery pq = PageQuery.of(page, size);
         CrmService.Scope scope = crm.customerScope(user, "c");
@@ -279,30 +284,7 @@ public class CrmMallService {
     @Transactional
     public ImportBatchDto linkRow(Long batchId, Long rowId, ImportRowLinkRequest request) {
         CurrentUser user = require(IMPORT_WRITE);
-        if (request == null || request.customerId() == null) invalid("请选择要关联的客户");
-        if (request.version() == null || request.version() < 0) invalid("批次版本不能为空");
-        BatchState batch = lockBatch(batchId);
-        if (!"PREVIEW".equals(batch.status()))
-            throw new BusinessException(ErrorCode.DATA_CONFLICT, "批次已提交，不能继续关联");
-        if (batch.version() != request.version())
-            throw new BusinessException(ErrorCode.DATA_CONFLICT, "批次已被其他操作更新，请刷新后重试");
-        ImportRowState row = requireRow(batchId, rowId);
-        if (!"UNMATCHED".equals(row.status()) && !"READY".equals(row.status()))
-            throw new BusinessException(ErrorCode.DATA_CONFLICT, "该行存在异常或已导入，不能直接关联");
-        CustomerDto customer = crm.requireVisibleCustomer(request.customerId(), user);
-        jdbc.update("UPDATE crm_mall_import_rows SET customer_id=?,status='READY',match_type='MANUAL'," +
-                        "match_reasons=?::jsonb,validation_errors='[]'::jsonb,matched_by=?,matched_at=now()," +
-                        "version=version+1,updated_at=now() WHERE id=? AND batch_id=?",
-                customer.id(), reasonJson(List.of("管理员确认订单归属")), user.id(), rowId, batchId);
-        jdbc.update("UPDATE crm_mall_import_batches SET version=version+1,updated_at=now() WHERE id=?",
-                batchId);
-        refreshCounts(batchId);
-        audit.success("确认导入行客户归属", "CRM_MALL_IMPORT", batchId, AuditTrail.USER,
-                "行 " + row.sourceRowNumber(), List.of());
-        crm.history(customer.id(), user.id(), "IMPORT_ROW_LINKED",
-                "导入批次 #" + batchId + " 第 " + row.sourceRowNumber() + " 行关联客户",
-                List.of(new AuditChangeDto("order", null, row.orderNumber())));
-        return loadBatch(batchId, new ImportLinkedRowDto(rowId, customer.id(), "READY"));
+        throw new BusinessException(ErrorCode.VALIDATION_FAILED, "请修正会员备注并重新上传");
     }
 
     @Transactional
@@ -321,6 +303,8 @@ public class CrmMallService {
                         nullableLong(rs, "customer_id"), rs.getString("parsed_data"), "READY"),
                 batchId);
         if (ready.isEmpty()) throw new BusinessException(ErrorCode.DATA_CONFLICT, "没有可导入的订单");
+        // Keep name uniqueness and assignments stable between final validation and insertion.
+        jdbc.execute("LOCK TABLE crm_customers, crm_customer_owners IN SHARE MODE");
         int imported = 0;
         for (ImportRowState row : ready) {
             if (row.customerId() == null || row.orderNumber() == null || row.orderNumber().isBlank())
@@ -330,7 +314,10 @@ public class CrmMallService {
                     "WHERE order_number=?)", Boolean.class, row.orderNumber())))
                 throw new BusinessException(ErrorCode.DATA_CONFLICT,
                         "第 " + row.sourceRowNumber() + " 行订单号已存在，请重新预览");
+            crm.requireVisibleCustomer(row.customerId(), user);
             JsonNode parsed = parseObject(row.parsedData());
+            if (!row.customerId().equals(matchMemberNote(text(parsed, "memberNote"), user)))
+                throw new BusinessException(ErrorCode.DATA_CONFLICT, "会员备注匹配已变化，请重新上传预览");
             Long amountFen = nullableLongValue(parsed, "amountFen");
             OffsetDateTime orderedAt = offset(parsed, "orderedAt");
             if (amountFen == null || orderedAt == null)
@@ -339,8 +326,9 @@ public class CrmMallService {
             Long orderId = jdbc.queryForObject("INSERT INTO crm_mall_orders(member_id,order_number," +
                             "product_summary,amount_fen,ordered_at,status,customer_id,paid_amount_fen," +
                             "payment_status,transaction_number,recipient_name,recipient_phone," +
-                            "recipient_address,courier_company,tracking_number,import_batch_id) " +
-                            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) RETURNING id",
+                            "recipient_address,courier_company,tracking_number,import_batch_id,user_name,member_note,member_expires_on," +
+                            "saved_amount_fen,activity_count,non_winning_count) " +
+                            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::date,?,?,?) RETURNING id",
                     Long.class,
                     text(parsed, "memberId"),
                     row.orderNumber(),
@@ -356,8 +344,9 @@ public class CrmMallService {
                     text(parsed, "recipientPhone"),
                     text(parsed, "recipientAddress"),
                     text(parsed, "courierCompany"),
-                    text(parsed, "trackingNumber"),
-                    batchId);
+                    text(parsed, "trackingNumber"), batchId, text(parsed,"memberName"), text(parsed,"memberNote"),
+                    text(parsed,"memberExpiresOn"), nullableLongValue(parsed,"savedAmountFen"),
+                    nullableLongValue(parsed,"activityCount"), nullableLongValue(parsed,"nonWinningCount"));
             jdbc.update("UPDATE crm_mall_import_rows SET status='IMPORTED',imported_order_id=?," +
                     "version=version+1,updated_at=now() WHERE id=?", orderId, row.id());
             imported++;
@@ -388,6 +377,7 @@ public class CrmMallService {
         List<XlsxReader.Row> sheet = XlsxReader.readFirstSheet(bytes);
         if (sheet.isEmpty()) invalid("Excel 没有可导入的数据");
         Map<String, Integer> header = headerIndex(sheet.get(0));
+        if (!header.containsKey("会员备注")) invalid("模板缺少会员备注列");
         Integer orderColumn = header.get("订单编号");
         if (orderColumn == null) invalid("模板缺少订单编号列，请使用商城订单模板");
         Long batchId = jdbc.queryForObject("INSERT INTO crm_mall_import_batches(batch_no,file_name," +
@@ -431,7 +421,7 @@ public class CrmMallService {
             Map<String, String> raw = new LinkedHashMap<>();
             for (Map.Entry<String, Integer> entry : header.entrySet()) {
                 String cell = row.cell(entry.getValue());
-                if (!blankText(cell)) raw.put(entry.getKey(), cell);
+                raw.put(entry.getKey(), cell);
             }
             Map<String, Object> parsedData = new LinkedHashMap<>();
             parsedData.put("orderNumber", orderNumber);
@@ -444,6 +434,17 @@ public class CrmMallService {
             parsedData.put("transactionNumber", value(row, header, "交易单号"));
             parsedData.put("memberName", value(row, header, "用户名称"));
             parsedData.put("memberId", null);
+            parsedData.put("memberNote", value(row, header, "会员备注"));
+            String expires = value(row, header, "会员到期日");
+            OffsetDateTime expiry = parseOrderedAt(expires);
+            if (!blankText(expires) && expiry == null) errors.add("会员到期日无法识别");
+            parsedData.put("memberExpiresOn", expiry == null ? null : expiry.toLocalDate().toString());
+            String saved = value(row, header, "会员权益已省金额");
+            Long savedFen = parseMoneyFen(saved);
+            if (!blankText(saved) && savedFen == null) errors.add("会员权益已省金额无法识别");
+            parsedData.put("savedAmountFen", savedFen);
+            parsedData.put("activityCount", countCell(value(row, header, "活动参与次数"), errors, "活动参与次数"));
+            parsedData.put("nonWinningCount", countCell(value(row, header, "未中奖次数"), errors, "未中奖次数"));
             parsedData.put("recipientName", value(row, header, "收货人"));
             parsedData.put("recipientPhone", value(row, header, "手机号"));
             parsedData.put("recipientAddress", value(row, header, "收货地址"));
@@ -474,14 +475,42 @@ public class CrmMallService {
         return new ParsedFile(resolved);
     }
 
+    private static Integer countCell(String raw, List<String> errors, String field) {
+        if (blankText(raw)) return null;
+        try {
+            int count = new BigDecimal(raw.trim()).intValueExact();
+            if (count >= 0) return count;
+        } catch (ArithmeticException | NumberFormatException ignored) {
+            // Return a row-level validation error alongside any other invalid cells.
+        }
+        errors.add(field + "必须为非负整数");
+        return null;
+    }
+
+    private Long matchMemberNote(String note, CurrentUser user) {
+        if (blankText(note)) return null;
+        CrmService.Scope scope = crm.customerScope(user, "c");
+        List<Object> args = new ArrayList<>();
+        args.add(note.strip());
+        args.addAll(scope.args());
+        List<Long> matches = jdbc.queryForList("SELECT c.id FROM crm_customers c WHERE btrim(c.name)=? AND "
+                + scope.sql() + " LIMIT 2", Long.class, args.toArray());
+        return matches.size() == 1 ? matches.get(0) : null;
+    }
+
     private void storeRows(Long batchId, ParsedFile parsed, CurrentUser user) {
         for (ParsedRow row : parsed.rows()) {
+            boolean eligible = "UNMATCHED".equals(row.status());
+            Long customer = eligible ? matchMemberNote(textValue(row.raw(), "会员备注"), user) : null;
+            List<String> reasons = !eligible ? List.of() : List.of(customer == null
+                    ? "请核对会员备注与已分配客户姓名，确保唯一匹配" : "会员备注匹配");
             jdbc.update("INSERT INTO crm_mall_import_rows(batch_id,source_row_number,raw_data,parsed_data," +
-                            "order_number,transaction_number,customer_id,member_id,status,validation_errors," +
-                            "match_type,match_reasons) VALUES (?,?,?::jsonb,?::jsonb,?,?,NULL,NULL,?,?::jsonb,'NONE','[]'::jsonb)",
+                            "order_number,transaction_number,customer_id,status,validation_errors," +
+                            "match_type,match_reasons) VALUES (?,?,?::jsonb,?::jsonb,?,?,?,?,?::jsonb,?,?::jsonb)",
                     batchId, row.rowNumber(), writeJson(row.raw()), writeJson(row.parsed()),
                     blankText(row.orderNumber()) ? null : row.orderNumber().trim(),
-                    textValue(row.raw(), "交易单号"), row.status(), writeJson(row.errors()));
+                    textValue(row.raw(), "交易单号"), customer, customer == null ? row.status() : "READY",
+                    writeJson(row.errors()), customer == null ? "NONE" : "MEMBER_NOTE", writeJson(reasons));
         }
         int total = parsed.rows().size();
         if (total == 0) invalid("Excel 没有可导入的订单行");
@@ -505,24 +534,26 @@ public class CrmMallService {
     private String orderFrom() {
         return " FROM crm_mall_orders o " +
                 "LEFT JOIN crm_mall_members m ON m.member_id=o.member_id " +
-                "LEFT JOIN LATERAL (SELECT c0.id,c0.name FROM crm_customers c0 " +
+                "LEFT JOIN LATERAL (SELECT c0.id,c0.name,c0.sensitive FROM crm_customers c0 " +
                 "WHERE c0.id=o.customer_id OR (o.customer_id IS NULL AND o.member_id IS NOT NULL " +
                 "AND (c0.linked_mall_member_id=o.member_id OR c0.id=m.verified_customer_id)) LIMIT 1) oc ON true";
     }
 
     private String orderSelect() {
         return "SELECT o.id,o.order_number,o.product_summary,o.amount_fen,o.status,o.ordered_at,o.paid_at," +
-                "o.member_id,COALESCE(m.user_name,'') AS member_name,oc.id AS customer_id," +
-                "oc.name AS customer_name,o.import_batch_id " + orderFrom();
+                "o.member_id,o.user_name AS member_name,oc.id AS customer_id," +
+                "oc.name AS customer_name,o.import_batch_id,o.paid_amount_fen,o.payment_status," + CrmService.ORDER_DETAILS + orderFrom();
     }
 
     private RowMapper<MallOrderRowDto> orderMapper() {
+        boolean sensitive = context.require().hasPermission("crm:sensitive:read");
         return (rs, i) -> new MallOrderRowDto(rs.getLong("id"), rs.getString("order_number"),
                 rs.getString("product_summary"), rs.getLong("amount_fen"), rs.getString("status"),
                 rs.getObject("ordered_at", OffsetDateTime.class),
                 rs.getObject("paid_at", OffsetDateTime.class), rs.getString("member_id"),
                 rs.getString("member_name"), nullableLong(rs, "customer_id"),
-                rs.getString("customer_name"), nullableLong(rs, "import_batch_id"));
+                rs.getString("customer_name"), nullableLong(rs, "import_batch_id"), nullableLong(rs,"paid_amount_fen"),
+                rs.getString("payment_status"), CrmService.orderFields(rs, sensitive));
     }
 
     private MallOrderRowDto orderRow(Long orderId) {
@@ -541,9 +572,15 @@ public class CrmMallService {
     }
 
     private ImportBatchDto loadBatch(Long batchId, ImportLinkedRowDto linkedRow) {
-        List<ImportBatchDto> rows = jdbc.query("SELECT b.* FROM crm_mall_import_batches b WHERE b.id=?",
-                batchMapper(), batchId);
+        List<ImportBatchDto> rows = jdbc.query("SELECT b.* FROM crm_mall_import_batches b WHERE b.id=? AND b.operator_id=?",
+                batchMapper(), batchId, context.require().id());
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
+        CrmService.Scope scope = crm.customerScope(context.require(), "c");
+        List<Object> args = new ArrayList<>(List.of(batchId));
+        args.addAll(scope.args());
+        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM crm_mall_import_rows r " +
+                "JOIN crm_customers c ON c.id=r.customer_id WHERE r.batch_id=? AND NOT (" + scope.sql() + "))",
+                Boolean.class, args.toArray()))) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
         ImportBatchDto batch = rows.get(0);
         return new ImportBatchDto(batch.id(), batch.fileName(), batch.status(), batch.version(),
                 batch.total(), batch.ready(), batch.duplicate(), batch.invalid(), batch.unmatched(),
@@ -551,9 +588,9 @@ public class CrmMallService {
     }
 
     private BatchState lockBatch(Long batchId) {
-        return jdbc.query("SELECT id,status,version FROM crm_mall_import_batches WHERE id=? FOR UPDATE",
+        return jdbc.query("SELECT id,status,version FROM crm_mall_import_batches WHERE id=? AND operator_id=? FOR UPDATE",
                 (rs, i) -> new BatchState(rs.getLong("id"), rs.getString("status"), rs.getLong("version")),
-                batchId).stream().findFirst()
+                batchId, context.require().id()).stream().findFirst()
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE));
     }
 
@@ -567,10 +604,11 @@ public class CrmMallService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE));
     }
 
-    private void requireOrder(Long orderId) {
-        Boolean exists = jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM crm_mall_orders WHERE id=?)",
-                Boolean.class, orderId);
-        if (!Boolean.TRUE.equals(exists)) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
+    private void requireOrderAccess(Long orderId, CurrentUser user) {
+        List<Long> owners = jdbc.queryForList("SELECT oc.id " + orderFrom() + " WHERE o.id=?", Long.class, orderId);
+        if (owners.isEmpty()) throw new BusinessException(ErrorCode.RESOURCE_NOT_VISIBLE);
+        if (owners.get(0) != null) crm.requireVisibleCustomer(owners.get(0), user);
+        else crm.requireAdminWeb(user);
     }
 
     private ImportRowDto rowDto(ResultSet rs) throws SQLException {
@@ -586,7 +624,7 @@ public class CrmMallService {
         };
         return new ImportRowDto(rs.getLong("id"), rs.getInt("source_row_number"),
                 defaultText(rs.getString("order_number"), ""),
-                defaultText(text(parsed, "memberName"), ""),
+                defaultText(text(parsed, "memberName"), ""), rs.getString("member_note"),
                 nullableLong(rs, "customer_id"), rs.getString("customer_name"),
                 nullableLongValue(parsed, "paidAmountFen"), status, message,
                 defaultText(rs.getString("match_type"), "NONE"), stringList(rs.getString("match_reasons")));
@@ -619,6 +657,7 @@ public class CrmMallService {
 
     private CurrentUser require(String permission) {
         CurrentUser user = context.require();
+        if (!MALL_READ.equals(permission)) crm.requireAdminWeb(user);
         if (!user.hasPermission(permission)) throw new BusinessException(ErrorCode.FORBIDDEN);
         return user;
     }
@@ -629,7 +668,7 @@ public class CrmMallService {
             String value = header.cell(i);
             if (value == null) continue;
             String clean = value.replace("\uFEFF", "").trim();
-            if (!clean.isEmpty()) index.putIfAbsent(clean, i);
+            if (!clean.isEmpty() && index.putIfAbsent(clean, i) != null) invalid("模板列重复：" + clean);
         }
         return index;
     }

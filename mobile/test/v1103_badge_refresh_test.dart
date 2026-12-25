@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/app_state.dart';
@@ -13,7 +13,8 @@ void main() {
     final repo = MockRepository();
     await repo.login('demo002', MockRepository.demoPassword);
     final tasks = await repo.tasks(personal: false);
-    expect(tasks.any((task) => task.id == 399 || task.name.contains('演示异常')), isFalse);
+    expect(tasks.any((task) => task.id == 399 || task.name.contains('演示异常')),
+        isFalse);
 
     await repo.login('leader', MockRepository.demoPassword);
     final rows = await repo.subordinatesTaskOverview();
@@ -24,9 +25,10 @@ void main() {
   test('真实受阻任务仍保留状态数据，但不再作为未读红点提醒', () async {
     final repo = MockRepository();
     await repo.login('demo001', MockRepository.demoPassword);
-    final task = (await repo.tasks(personal: false)).firstWhere((t) => t.id == 310);
+    final task =
+        (await repo.tasks(personal: false)).firstWhere((t) => t.id == 310);
     await repo.updateTaskProgress(task,
-      status: 'BLOCKED', percent: 65, note: '接口返回 403，请上级协助');
+        status: 'BLOCKED', percent: 65, note: '接口返回 403，请上级协助');
     await repo.login('leader', MockRepository.demoPassword);
     final member = (await repo.subordinatesTaskOverview())
         .firstWhere((row) => row.userId == 12);

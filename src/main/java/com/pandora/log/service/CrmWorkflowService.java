@@ -169,6 +169,7 @@ public class CrmWorkflowService {
     @Transactional
     public ServiceRequestDto reviewRequest(Long id, ReviewInput input) {
         CurrentUser reviewer = require("crm:service:review");
+        crm.requireAdminWeb(reviewer);
         validateReview(input);
         List<Long> customers = jdbc.queryForList("SELECT customer_id FROM crm_service_requests WHERE id=? FOR UPDATE",
                 Long.class, id);

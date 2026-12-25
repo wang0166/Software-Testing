@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/theme.dart';
 
 /// A small self-contained design system. No extra font, image or pub dependency.

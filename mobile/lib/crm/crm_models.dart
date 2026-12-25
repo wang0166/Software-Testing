@@ -125,6 +125,7 @@ class CrmCustomer {
       linkedTicketCardId;
   final String memberStatus, memberJoinedAt, businessCreditCode, lastFollowUpAt;
   final int ownerId, departmentId, teamId, annualCardUsed, annualCardLimit;
+  final int? savedAmountFen, activityCount, nonWinningCount;
   final bool sensitive;
   final List<int>? _ownerIds;
   final List<String>? _ownerNames;
@@ -153,6 +154,9 @@ class CrmCustomer {
       required this.ownerId,
       required this.departmentId,
       this.teamId = 0,
+      this.savedAmountFen,
+      this.activityCount,
+      this.nonWinningCount,
       this.annualCardUsed = 0,
       this.annualCardLimit = 0,
       this.sensitive = false,
@@ -226,6 +230,9 @@ class CrmCustomer {
           ids != null ? (ids.isEmpty ? 0 : ids.first) : intOf(j['ownerId']),
       departmentId: intOf(j['departmentId']),
       teamId: intOf(j['teamId']),
+      savedAmountFen: int.tryParse(textOf(j['savedAmountFen'])),
+      activityCount: int.tryParse(textOf(j['activityCount'])),
+      nonWinningCount: int.tryParse(textOf(j['nonWinningCount'])),
       annualCardUsed: intOf(j['annualCardUsed']),
       annualCardLimit: intOf(j['annualCardLimit']),
       sensitive: j['sensitive'] == true,
@@ -278,6 +285,9 @@ class CrmCustomer {
         'ownerNames': ownerNames,
         'departmentId': departmentId,
         'teamId': teamId,
+        'savedAmountFen': savedAmountFen,
+        'activityCount': activityCount,
+        'nonWinningCount': nonWinningCount,
         'annualCardUsed': annualCardUsed,
         'annualCardLimit': annualCardLimit,
         'sensitive': sensitive,
@@ -679,13 +689,13 @@ class CrmMallOrder {
         amountFen: intOf(j['amountFen']),
         userName: textOf(j['userName']),
         memberExpiresAt: textOf(j['memberExpiresAt']),
-        memberRemark: textOf(j['memberRemark']),
+        memberRemark: textOf((j['memberRemark'] ?? j['memberNote'])),
         recipientName: textOf(j['recipientName']),
         recipientPhone: textOf(j['recipientPhone']),
         recipientAddress: textOf(j['recipientAddress']),
-        transactionNo: textOf(j['transactionNo']),
+        transactionNo: textOf((j['transactionNo'] ?? j['transactionNumber'])),
         courierCompany: textOf(j['courierCompany']),
-        trackingNo: textOf(j['trackingNo']),
+        trackingNo: textOf((j['trackingNo'] ?? j['trackingNumber'])),
         paymentStatus: textOf(j['paymentStatus']),
         savedAmountFen: j['savedAmountFen'] == null
             ? null
@@ -693,9 +703,9 @@ class CrmMallOrder {
         activityCount: j['activityCount'] == null
             ? null
             : int.tryParse(j['activityCount'].toString()),
-        notWonCount: j['notWonCount'] == null
+        notWonCount: (j['notWonCount'] ?? j['nonWinningCount']) == null
             ? null
-            : int.tryParse(j['notWonCount'].toString()),
+            : int.tryParse((j['notWonCount'] ?? j['nonWinningCount']).toString()),
         paidAmountFen: j['paidAmountFen'] == null
             ? null
             : int.tryParse(j['paidAmountFen'].toString()));

@@ -494,7 +494,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 founderId,departmentId);
         String founder=login("crm_boss",PASSWORD).path("accessToken").asText();
 
-        JsonNode customer=ok(post("/api/crm/customers"),manager,Map.of(
+        JsonNode customer=ok(post("/api/crm/customers"),crmFounder(),Map.of("ownerIds",List.of(managerId,adminId),
                 "name","星河会员","category","PERSON","business","PERFORMANCE",
                 "memberTier","演出年卡","remark","仅保存业务备注"));
         long customerId=customer.path("id").asLong();
@@ -507,12 +507,12 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
 
         long benefit=jdbc.queryForObject("INSERT INTO crm_benefits(customer_id,title,total_count,annual_card) " +
                 "VALUES (?,'年卡观演次数',2,true) RETURNING id",Long.class,customerId);
-        response(post("/api/crm/benefits/"+benefit+"/redeem"),employee,Map.of(),404);
-        assertThat(ok(post("/api/crm/benefits/"+benefit+"/redeem"),manager,Map.of())
+        response(post("/api/crm/benefits/"+benefit+"/redeem"),employee,Map.of(),403);
+        assertThat(ok(post("/api/crm/benefits/"+benefit+"/redeem").header("X-Client-Source","WEB"),admin,Map.of())
                 .path("used").asInt()).isEqualTo(1);
-        assertThat(ok(post("/api/crm/benefits/"+benefit+"/redeem"),manager,Map.of())
+        assertThat(ok(post("/api/crm/benefits/"+benefit+"/redeem").header("X-Client-Source","WEB"),admin,Map.of())
                 .path("serviceStatus").asText()).isEqualTo("COMPLETED");
-        response(post("/api/crm/benefits/"+benefit+"/redeem"),manager,Map.of(),409);
+        response(post("/api/crm/benefits/"+benefit+"/redeem").header("X-Client-Source","WEB"),admin,Map.of(),409);
 
         JsonNode activity=ok(post("/api/crm/activities"),manager,Map.of(
                 "customerId",customerId,"kind","PERFORMANCE","title","会员专场",
@@ -593,12 +593,12 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(jdbc.queryForObject("SELECT user_id FROM daily_items WHERE id=?",Long.class,daily))
                 .isEqualTo(successor);
         assertThat(jdbc.queryForObject("SELECT owner_id FROM crm_customers WHERE id=?",Long.class,customer))
-                .isEqualTo(successor);
+                .isEqualTo(employeeId);
         assertThat(jdbc.queryForObject("SELECT owner_id FROM crm_activities WHERE id=?",Long.class,activity))
                 .isEqualTo(successor);
         JsonNode items=ok(get("/api/employee-handovers/"+handoverId+"/items"),successorToken,null);
         assertThat(items.findValuesAsText("itemType")).contains("TASK","PERSONAL_TASK",
-                "DAILY_ITEM","CRM_CUSTOMER","CRM_ACTIVITY");
+                "DAILY_ITEM","CRM_ACTIVITY");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM task_handovers WHERE original_assignment_id=?",
                 Long.class,assignment)).isEqualTo(1L);
         JsonNode deleteRequest=ok(post("/api/tasks/"+taskId+"/change-requests"),leader,Map.of("action","DELETE"));
@@ -613,19 +613,19 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 "VALUES ('mall-1','order-1','商品',1288,now(),'PAID')");
         jdbc.update("INSERT INTO crm_ticket_passes(card_id,tier,valid_from,valid_until,total_count) " +
                 "VALUES ('card-1','金卡',?, ?,2)", today.minusDays(1), today.plusDays(30));
-        JsonNode customer=ok(post("/api/crm/customers"),manager,Map.of(
+        JsonNode customer=ok(post("/api/crm/customers"),crmFounder(),Map.of("ownerIds",List.of(managerId,adminId),
                 "name","客户","category","PERSON","business","PERFORMANCE"));
         long customerId=customer.path("id").asLong();
         response(put("/api/crm/customers/"+customerId),manager,Map.of(
                 "name","客户","category","PERSON","business","PERFORMANCE",
-                "linkedMallMemberId","fake"),400);
+                "linkedMallMemberId","fake"),403);
         jdbc.update("UPDATE crm_mall_members SET verified_customer_id=? WHERE member_id='mall-1'", customerId);
         jdbc.update("UPDATE crm_ticket_passes SET verified_customer_id=? WHERE card_id='card-1'", customerId);
         assertThat(ok(get("/api/crm/customers/"+customerId+"/candidates?type=MALL"),manager,null)
                 .path("items").get(0).path("id").asText()).isEqualTo("mall-1");
-        ok(post("/api/crm/customers/"+customerId+"/links"),manager,
+        ok(post("/api/crm/customers/"+customerId+"/links").header("X-Client-Source","WEB"),admin,
                 Map.of("type","MALL","sourceId","mall-1"));
-        JsonNode updated=ok(post("/api/crm/customers/"+customerId+"/links"),manager,
+        JsonNode updated=ok(post("/api/crm/customers/"+customerId+"/links").header("X-Client-Source","WEB"),admin,
                 Map.of("type","TICKET","sourceId","card-1"));
         assertThat(updated.path("linkedTicketCardId").asText()).isEqualTo("card-1");
         JsonNode mall=ok(get("/api/crm/customers/"+customerId+"/mall-orders"),manager,null)
@@ -635,7 +635,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         assertThat(mall.path("customerId").asLong()).isEqualTo(customerId);
         long benefit=jdbc.queryForObject("INSERT INTO crm_benefits(customer_id,title,total_count,annual_card) " +
                 "VALUES (?,'年卡权益',2,true) RETURNING id",Long.class,customerId);
-        ok(post("/api/crm/benefits/"+benefit+"/redeem"),manager,
+        ok(post("/api/crm/benefits/"+benefit+"/redeem").header("X-Client-Source","WEB"),admin,
                 Map.of("note","到场","activityTitle","冬季演出"));
         JsonNode pass=ok(get("/api/crm/customers/"+customerId+"/ticket-pass"),manager,null);
         assertThat(pass.path("remainingCount").asInt()).isEqualTo(1);
@@ -693,7 +693,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
     }
 
     @Test void mobileCrmWorkflowUsesMergedGatewayPathsAndFields() throws Exception {
-        long customerId=ok(post("/api/crm/customers"),manager,Map.of(
+        long customerId=ok(post("/api/crm/customers"),crmFounder(),Map.of("ownerIds",List.of(managerId,adminId),
                 "name","线下客户","category","PERSON","business","SERVICE")).path("id").asLong();
         String path="/api/crm/customers/"+customerId;
         JsonNode order=ok(post(path+"/offline-orders"),manager,Map.of(
@@ -727,7 +727,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
 
         long benefit=jdbc.queryForObject("INSERT INTO crm_benefits(customer_id,title,total_count) " +
                 "VALUES (?,'会员服务',2) RETURNING id",Long.class,customerId);
-        ok(post("/api/crm/benefits/"+benefit+"/redeem"),manager,Map.of());
+        ok(post("/api/crm/benefits/"+benefit+"/redeem").header("X-Client-Source","WEB"),admin,Map.of());
         long redemption=jdbc.queryForObject("SELECT id FROM crm_benefit_redemptions WHERE benefit_id=?",
                 Long.class,benefit);
         assertThat(ok(post(path+"/service-requests"),manager,Map.of(
@@ -741,7 +741,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         jdbc.update("INSERT INTO users(username,password_hash,real_name,role_code) " +
                 "VALUES ('crm_reviewer',?,'审批人','FOUNDER')",passwords.encode(PASSWORD));
         String founder=login("crm_reviewer",PASSWORD).path("accessToken").asText();
-        long customerId=ok(post("/api/crm/customers"),manager,Map.of(
+        long customerId=ok(post("/api/crm/customers"),crmFounder(),Map.of("ownerIds",List.of(managerId,adminId),
                 "name","审批客户","category","PERSON","business","PERFORMANCE")).path("id").asLong();
         String path="/api/crm/customers/"+customerId;
         JsonNode order=ok(post(path+"/offline-orders"),manager,Map.of(
@@ -769,37 +769,37 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
                 founder,null).path("items").get(0).path("type").asText()).isEqualTo("BENEFIT_CONFIG");
         assertThat(ok(get("/api/crm/service-requests/"+benefitRequest),founder,null)
                 .path("targetSummary").asText()).isEqualTo("新增权益配置");
-        assertThat(ok(post("/api/crm/service-requests/"+benefitRequest+"/review"),founder,
+        assertThat(ok(post("/api/crm/service-requests/"+benefitRequest+"/review").header("X-Client-Source","WEB"),admin,
                 Map.of("version",0,"decision","APPROVE","reason","核准",
                         "quantity",2,"benefitName","会员服务")).path("status").asText())
                 .isEqualTo("APPROVED");
         assertThat(jdbc.queryForObject("SELECT total_count FROM crm_benefits WHERE customer_id=?",
                 Integer.class,customerId)).isEqualTo(2);
         long benefit=jdbc.queryForObject("SELECT id FROM crm_benefits WHERE customer_id=?",Long.class,customerId);
-        ok(post("/api/crm/benefits/"+benefit+"/redeem"),manager,Map.of());
+        ok(post("/api/crm/benefits/"+benefit+"/redeem").header("X-Client-Source","WEB"),admin,Map.of());
         long redemption=jdbc.queryForObject("SELECT id FROM crm_benefit_redemptions WHERE benefit_id=?",
                 Long.class,benefit);
         long reversal=ok(post(path+"/service-requests"),manager,Map.of(
                 "type","REDEMPTION_REVERSAL","targetId",String.valueOf(redemption),
                 "reason","错误核销请恢复"))
                 .path("id").asLong();
-        ok(post("/api/crm/service-requests/"+reversal+"/review"),founder,
+        ok(post("/api/crm/service-requests/"+reversal+"/review").header("X-Client-Source","WEB"),admin,
                 Map.of("version",0,"decision","APPROVE","reason","确认误核销"));
         assertThat(jdbc.queryForObject("SELECT used_count FROM crm_benefits WHERE id=?",
                 Integer.class,benefit)).isZero();
         assertThat(jdbc.queryForObject("SELECT reversed_at IS NOT NULL FROM crm_benefit_redemptions WHERE id=?",
                 Boolean.class,redemption)).isTrue();
-        response(post("/api/crm/service-requests/"+reversal+"/review"),founder,
+        response(post("/api/crm/service-requests/"+reversal+"/review").header("X-Client-Source","WEB"),admin,
                 Map.of("version",0,"decision","APPROVE","reason","重复"),409);
 
         jdbc.update("INSERT INTO crm_ticket_passes(card_id,tier,valid_from,valid_until,total_count) " +
                 "VALUES ('review-pass','金卡',?,?,2)",today.minusDays(1),today.plusDays(10));
         jdbc.update("UPDATE crm_ticket_passes SET verified_customer_id=? WHERE card_id='review-pass'", customerId);
-        ok(post(path+"/links"),manager,Map.of("type","TICKET","sourceId","review-pass"));
+        ok(post(path+"/links").header("X-Client-Source","WEB"),admin,Map.of("type","TICKET","sourceId","review-pass"));
         long renewal=ok(post(path+"/service-requests"),manager,Map.of(
                 "type","TICKET_RENEWAL","targetId","review-pass","reason","年卡申请续期"))
                 .path("id").asLong();
-        ok(post("/api/crm/service-requests/"+renewal+"/review"),founder,Map.of(
+        ok(post("/api/crm/service-requests/"+renewal+"/review").header("X-Client-Source","WEB"),admin,Map.of(
                 "version",0,"decision","APPROVE","reason","核准续期",
                 "validUntil",today.plusDays(50).toString()));
         assertThat(jdbc.queryForObject("SELECT valid_until FROM crm_ticket_passes WHERE card_id='review-pass'",
@@ -807,7 +807,7 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
     }
 
     @Test void latestGatewayActivityEditAndAuditPathsPersistChanges() throws Exception {
-        long customerId=ok(post("/api/crm/customers"),manager,Map.of(
+        long customerId=ok(post("/api/crm/customers"),crmFounder(),Map.of("ownerIds",List.of(managerId,adminId),
                 "name","跟进客户","category","PERSON","business","SERVICE")).path("id").asLong();
         long activityId=ok(post("/api/crm/activities"),manager,Map.of(
                 "customerId",customerId,"kind","SERVICE","title","首次拜访",
@@ -824,6 +824,75 @@ class MobileBackendContractTest extends EmbeddedPostgresSupport {
         response(put("/api/crm/activities/"+activityId),other,Map.of(
                 "customerId",customerId,"title","越权修改","date",today.toString(),
                 "status","COMPLETED","participantIds",List.of(),"note",""),404);
+    }
+
+    @Test void reminderWindowAndProfileApprovalRespectCurrentAssignments() throws Exception {
+        String founder = crmFounder();
+        long id = ok(post("/api/crm/customers"), founder, Map.of("name","授权客户","ownerIds",List.of(employeeId)))
+                .path("id").asLong();
+        String customer = "/api/crm/customers/" + id;
+        response(get(customer), manager, null, 404);
+        response(put(customer + "/owner"), manager, Map.of("ownerId",managerId), 403);
+        for (int offset : List.of(-10,0,3,4)) {
+            ok(post("/api/crm/activities"), founder, Map.of("kind","FOLLOW_UP","customerId",id,
+                    "title","回访" + offset,"date",today.toString(),"nextPlan","联系客户",
+                    "nextFollowUpDate",today.plusDays(offset).toString()));
+        }
+        ok(post("/api/crm/activities"), founder, Map.of("kind","FOLLOW_UP","customerId",id,"status","COMPLETED",
+                "title","已回访","date",today.toString(),"nextFollowUpDate",today.toString()));
+        for (String suffix : List.of("", "?scope=authorized&days=3")) {
+            JsonNode items = ok(get("/api/crm/follow-ups/reminders"+suffix),employee,null).path("items");
+            assertThat(items.findValuesAsText("title")).containsExactly("回访-10","回访0","回访3");
+        }
+        assertThat(ok(get("/api/crm/follow-ups/reminders"),manager,null).path("items").size()).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM daily_items", Long.class)).isZero();
+        Map<String,String> change = Map.of("name","新姓名","business","SERVICE","remark","已确认");
+        response(put(customer), employee, change, 403);
+        response(post(customer+"/change-requests"), manager, change, 404);
+        long request = ok(post(customer+"/change-requests"),employee,change).path("id").asLong();
+        String review = "/api/crm/change-requests/"+request+"/review";
+        assertThat(ok(get(customer),employee,null).path("name").asText()).isEqualTo("授权客户");
+        response(post(review), employee, Map.of("decision","APPROVE"),403);
+        ok(post(review),founder,Map.of("decision","APPROVE"));
+        response(post(review),founder,Map.of("decision","APPROVE"),409);
+        assertThat(ok(get(customer),employee,null).path("name").asText()).isEqualTo("新姓名");
+        ok(put(customer+"/owner"),founder,Map.of("ownerId",managerId));
+        assertThat(ok(get("/api/crm/follow-ups/reminders"),employee,null).path("items").size()).isZero();
+    }
+
+    @Test void importsTemplateOrderAndBenefitSnapshotWithScopedReads() throws Exception {
+        String founder = crmFounder();
+        long id = ok(post("/api/crm/customers"), founder, Map.of("name","会员甲","ownerIds",List.of(adminId,employeeId)))
+                .path("id").asLong();
+        var file = new MockMultipartFile("file","orders.xlsx","application/octet-stream",
+                new org.springframework.core.io.ClassPathResource("crm/order-template-example.xlsx").getInputStream());
+        var upload = multipart("/api/crm/mall-imports").file(file).header("X-Client-Source","WEB");
+        JsonNode batch = ok(upload, admin, null);
+        assertThat(batch.path("ready").asInt()).isOne();
+        assertThat(batch.path("unmatched").asInt()).isOne();
+        String path = "/api/crm/mall-imports/" + batch.path("id").asLong();
+        JsonNode preview = ok(get(path+"/rows").header("X-Client-Source","WEB"),admin,null).path("items").get(0);
+        assertThat(preview.path("memberNote").asText()).isEqualTo(" 会员甲 ");
+        assertThat(preview.path("matchType").asText()).isEqualTo("MEMBER_NOTE");
+        ok(post(path+"/commit").header("X-Client-Source","WEB"),admin,Map.of("version",0));
+        String orders = "/api/crm/customers/"+id+"/mall-orders";
+        JsonNode row = ok(get(orders),founder,null).path("items").get(0);
+        assertThat(row.path("orderNo").asText()).isEqualTo("00001");
+        assertThat(row.path("amountFen").asLong()).isEqualTo(12345);
+        assertThat(row.path("paidAmountFen").isIntegralNumber()).isTrue();
+        assertThat(row.path("paidAmountFen").asLong()).isZero();
+        assertThat(row.path("trackingNumber").asText()).isEqualTo("00004");
+        assertThat(row.path("activityCount").asInt()).isZero();
+        assertThat(row.path("savedAmountFen").asLong()).isEqualTo(1234);
+        assertThat(ok(get(orders),employee,null).path("items").get(0).path("recipientPhone").isNull()).isTrue();
+        assertThat(ok(get("/api/crm/customers/"+id),employee,null).path("savedAmountFen").asLong()).isEqualTo(1234);
+        assertThat(ok(get("/api/crm/mall-orders"),manager,null).path("total").asInt()).isZero();
+        response(get(orders),manager,null,404);
+    }
+
+    private String crmFounder() throws Exception {
+        user("assignment_founder", "FOUNDER", null, null);
+        return login("assignment_founder", PASSWORD).path("accessToken").asText();
     }
 
     private void at(LocalDateTime time) { instant=time.atZone(ZONE).toInstant(); }

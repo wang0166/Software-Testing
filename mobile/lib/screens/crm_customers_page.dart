@@ -3,6 +3,8 @@ import 'package:lpinyin/lpinyin.dart';
 import '../core/app_state.dart';
 import '../core/theme.dart';
 import '../crm/crm_models.dart';
+import '../crm/crm_gateway.dart';
+import '../core/models.dart' show mapOf, textOf;
 import 'crm_customer_detail_page.dart';
 import 'crm_customer_form_page.dart';
 import 'crm_duplicate_review_page.dart';
@@ -533,6 +535,16 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
                             _keyword = _search.text.trim();
                             _fetch(reset: true);
                           })))),
+          if (access.editCustomers && widget.app.crmGateway is ApiCrmGateway)
+            IconButton(
+              tooltip: '客户资料审核',
+              icon: const Icon(Icons.fact_check_outlined),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => _ChangeReviews(widget.app.crmGateway as ApiCrmGateway)));
+                if (mounted) await _fetch(reset: true);
+              },
+            ),
           if (access.createCustomers) ...[
             const SizedBox(width: 8),
             IconButton.filled(
@@ -748,4 +760,86 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
           })),
     ]);
   }
+}
+
+
+class _ChangeReviews extends StatefulWidget {
+  final ApiCrmGateway gateway;
+  const _ChangeReviews(this.gateway);
+  @override
+  State<_ChangeReviews> createState() => _ChangeReviewsState();
+}
+
+class _ChangeReviewsState extends State<_ChangeReviews> {
+  int page = 1;
+  bool busy = false;
+  late Future<List<Map<String, dynamic>>> pending = widget.gateway.pendingChanges(page);
+
+  void load(int number) {
+    setState(() {
+      page = number;
+      pending = widget.gateway.pendingChanges(page);
+    });
+  }
+
+  Future<void> review(Map<String, dynamic> row) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final current = await widget.gateway.changeCustomer(textOf(row['customerId']));
+      if (!mounted) return;
+      final changes = mapOf(row['proposed']);
+      final approve = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('审核${current.name}的资料'),
+          scrollable: true,
+          content: Text('原资料\n${current.name} · ${current.business}\n${current.remark}\n\n申请修改为\n${changes["name"]} · ${changes["business"]}\n${changes["remark"]}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('驳回')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('通过')),
+          ],
+        ),
+      );
+      if (approve == null || !mounted) return;
+      await widget.gateway.decideChange(textOf(row['id']), approve);
+      if (mounted) load(1);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('客户资料审核')),
+    body: FutureBuilder<List<Map<String, dynamic>>>(
+      future: pending,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (snapshot.hasError) {
+          return Center(child: TextButton(onPressed: () => load(page), child: Text('${snapshot.error}，点击重试')));
+        }
+        final rows = snapshot.data!;
+        return ListView(children: [
+          if (rows.isEmpty) const ListTile(title: Text('暂无待审核申请')),
+          for (final row in rows)
+            ListTile(
+              title: Text(textOf(mapOf(row['proposed'])['name'])),
+              subtitle: Text('申请人编号 ${row["applicantId"]}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: busy ? null : () => review(row),
+            ),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            if (page > 1) TextButton(onPressed: busy ? null : () => load(page - 1), child: const Text('上一页')),
+            if (rows.length == 20) TextButton(onPressed: busy ? null : () => load(page + 1), child: const Text('下一页')),
+          ]),
+        ]);
+      },
+    ),
+  );
 }

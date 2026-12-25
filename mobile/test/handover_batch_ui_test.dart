@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile/core/app_state.dart';
@@ -19,7 +19,8 @@ void main() {
     repo.disabledUserIds.add(12);
 
     // MockRepository 使用真实 Future.delayed；在 testWidgets 中通过 runAsync 等待。
-    await tester.runAsync(() => app.login('leader', MockRepository.demoPassword));
+    await tester
+        .runAsync(() => app.login('leader', MockRepository.demoPassword));
     final pending = (await tester.runAsync(() => repo.taskHandovers()))!;
     final employeeItems = pending.where((h) => h.originalUserId == 12).toList();
     expect(employeeItems.length, greaterThan(1));
@@ -47,10 +48,12 @@ void main() {
     expect(find.text('统一接手人（在职员工）'), findsOneWidget);
 
     final list = find.descendant(of: detail, matching: find.byType(ListView));
-    final scrollable = find.descendant(
-      of: list,
-      matching: find.byType(Scrollable),
-    ).first;
+    final scrollable = find
+        .descendant(
+          of: list,
+          matching: find.byType(Scrollable),
+        )
+        .first;
     Future<void> reveal(Finder target) async {
       await tester.scrollUntilVisible(
         target,

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../core/app_state.dart';
 import '../core/theme.dart';
 import '../widgets/task_unread_badge.dart';
@@ -18,14 +18,18 @@ class ViewPage extends StatefulWidget {
   final VoidCallback? onRefreshTasks;
   final Set<int> unreadTaskIds;
   final ValueChanged<int>? onTaskViewed;
-  const ViewPage({super.key, required this.app,
-    this.onRefreshTasks,
-    this.unreadTaskIds = const <int>{}, this.onTaskViewed});
-  @override State<ViewPage> createState() => _ViewPageState();
+  const ViewPage(
+      {super.key,
+      required this.app,
+      this.onRefreshTasks,
+      this.unreadTaskIds = const <int>{},
+      this.onTaskViewed});
+  @override
+  State<ViewPage> createState() => _ViewPageState();
 }
 
 class _ViewPageState extends State<ViewPage> {
-  bool get canViewTeam => const ['FOUNDER','DEPT_MANAGER','TEAM_LEADER']
+  bool get canViewTeam => const ['FOUNDER', 'DEPT_MANAGER', 'TEAM_LEADER']
       .contains(widget.app.user?.role);
   int selected = 0;
   // Lazily create company sections once, then keep them mounted in the stack.
@@ -41,9 +45,13 @@ class _ViewPageState extends State<ViewPage> {
   static const double _tabWidth = 108;
 
   List<int> get _visibleTabs => [
-    0, 1, 2, 3, 4,
-    if (CrmAccess.forUser(widget.app.user).employees) 5,
-  ];
+        0,
+        1,
+        2,
+        3,
+        4,
+        if (CrmAccess.forUser(widget.app.user).employees) 5,
+      ];
 
   @override
   void initState() {
@@ -85,7 +93,8 @@ class _ViewPageState extends State<ViewPage> {
     if (openingCreate) return;
     setState(() => openingCreate = true);
     try {
-      final submitted = await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
+      final submitted =
+          await Navigator.of(context).push<bool>(MaterialPageRoute<bool>(
         builder: (_) => DispatchPage(app: widget.app),
       ));
       if (mounted && submitted == true) {
@@ -129,7 +138,8 @@ class _ViewPageState extends State<ViewPage> {
       width: _tabWidth,
       height: 48,
       child: Stack(clipBehavior: Clip.none, children: [
-        Positioned.fill(child: Material(
+        Positioned.fill(
+            child: Material(
           color: Colors.transparent,
           child: InkWell(
             key: ValueKey('company_tab_$index'),
@@ -141,19 +151,24 @@ class _ViewPageState extends State<ViewPage> {
               selected: active,
               label: tabs[index],
               child: Column(children: [
-                Expanded(child: Center(child: Text(tabs[index], maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: active ? Palette.deep : Palette.muted,
-                    fontSize: 13,
-                    fontWeight: active ? FontWeight.w900 : FontWeight.w700,
-                  )))),
+                Expanded(
+                    child: Center(
+                        child: Text(tabs[index],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: active ? Palette.deep : Palette.muted,
+                              fontSize: 13,
+                              fontWeight:
+                                  active ? FontWeight.w900 : FontWeight.w700,
+                            )))),
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   width: active ? 25 : 0,
                   height: 3,
-                  decoration: BoxDecoration(color: Palette.primary,
-                    borderRadius: BorderRadius.circular(3)),
+                  decoration: BoxDecoration(
+                      color: Palette.primary,
+                      borderRadius: BorderRadius.circular(3)),
                 ),
                 const SizedBox(height: 2),
               ]),
@@ -161,11 +176,14 @@ class _ViewPageState extends State<ViewPage> {
           ),
         )),
         if (index == 1 && widget.unreadTaskIds.isNotEmpty)
-          Positioned(top: 1, right: 17,
-            child: IgnorePointer(child: TaskUnreadBadge(
-              badgeKey: const Key('task_tab_unread_badge'),
-              count: widget.unreadTaskIds.length,
-            ))),
+          Positioned(
+              top: 1,
+              right: 17,
+              child: IgnorePointer(
+                  child: TaskUnreadBadge(
+                badgeKey: const Key('task_tab_unread_badge'),
+                count: widget.unreadTaskIds.length,
+              ))),
       ]),
     );
   }
@@ -173,20 +191,27 @@ class _ViewPageState extends State<ViewPage> {
   Widget? _topAction() {
     if (canViewTeam && (selected == 1 || selected == 2)) {
       return TextButton(
-        style: TextButton.styleFrom(minimumSize: const Size(0, 30),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-        onPressed: _openDispatchReviews, child: const Text('派发审核'));
+          style: TextButton.styleFrom(
+              minimumSize: const Size(0, 30),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          onPressed: _openDispatchReviews,
+          child: const Text('派发审核'));
     }
     if (selected == 0) {
       return TextButton(
-        style: TextButton.styleFrom(minimumSize: const Size(0, 30),
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-        onPressed: () => Navigator.push(context,
-          MaterialPageRoute<void>(builder: (_) => CalendarPage(
-            app: widget.app, initialMode: 3, onTaskViewed: widget.onTaskViewed))),
-        child: const Text('甘特图'));
+          style: TextButton.styleFrom(
+              minimumSize: const Size(0, 30),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+          onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                  builder: (_) => CalendarPage(
+                      app: widget.app,
+                      initialMode: 3,
+                      onTaskViewed: widget.onTaskViewed))),
+          child: const Text('甘特图'));
     }
     return null;
   }
@@ -242,66 +267,79 @@ class _ViewPageState extends State<ViewPage> {
   Widget build(BuildContext context) {
     final action = _topAction();
     return Scaffold(
-    backgroundColor: Palette.paper,
-    floatingActionButton: (widget.app.user?.canUseTasks ?? false) && selected <= 3
-        ? FloatingActionButton.extended(
-            key: const Key('view_create_task'),
-            heroTag: 'pandora_view_create_task',
-            onPressed: openingCreate ? null : _createTask,
-            backgroundColor: Palette.primary,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(23)),
-            icon: const Icon(Icons.add, size: 22),
-            label: const Text('创建任务', style: TextStyle(fontWeight: FontWeight.w800)),
-          )
-        : null,
-    body: Column(children: [
-      if (action != null) Padding(
-        padding: const EdgeInsets.fromLTRB(12, 1, 12, 0),
-        child: Align(alignment: Alignment.centerRight, child: action)),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 7, 12, 0),
-        child: SizedBox(
-          width: double.infinity,
-          height: 48,
-          child: Stack(children: [
-            Positioned.fill(
-              child: SingleChildScrollView(
-                key: const Key('company_tabs_scroll'),
-                controller: _tabsController,
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                clipBehavior: Clip.none,
-                child: Row(children: [
-                  for (final index in _visibleTabs) _companyTab(index),
-                ]),
-              ),
-            ),
-          if (_canScrollMore)
-            Positioned(right: 0, top: 0, bottom: 0,
-              child: IgnorePointer(child: Container(
-                key: const Key('company_tabs_more_hint'),
-                width: 38,
-                alignment: Alignment.centerRight,
-                decoration: BoxDecoration(gradient: LinearGradient(
-                  begin: Alignment.centerLeft, end: Alignment.centerRight,
-                  colors: [Palette.paper.withValues(alpha: 0), Palette.paper],
-                )),
-                child: const Icon(Icons.chevron_right_rounded,
-                  size: 23, color: Palette.muted),
-              ))),
-        ])),
-      ),
-      const SizedBox(height: 7),
-      Expanded(
-        // Keep every visited company section alive. This preserves CRM filters,
-        // list position, form state and each section's own scroll position.
-        child: IndexedStack(
-          index: selected,
-          children: List<Widget>.generate(tabs.length, _companyPage),
+      backgroundColor: Palette.paper,
+      floatingActionButton:
+          (widget.app.user?.canUseTasks ?? false) && selected <= 3
+              ? FloatingActionButton.extended(
+                  key: const Key('view_create_task'),
+                  heroTag: 'pandora_view_create_task',
+                  onPressed: openingCreate ? null : _createTask,
+                  backgroundColor: Palette.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(23)),
+                  icon: const Icon(Icons.add, size: 22),
+                  label: const Text('创建任务',
+                      style: TextStyle(fontWeight: FontWeight.w800)),
+                )
+              : null,
+      body: Column(children: [
+        if (action != null)
+          Padding(
+              padding: const EdgeInsets.fromLTRB(12, 1, 12, 0),
+              child: Align(alignment: Alignment.centerRight, child: action)),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 7, 12, 0),
+          child: SizedBox(
+              width: double.infinity,
+              height: 48,
+              child: Stack(children: [
+                Positioned.fill(
+                  child: SingleChildScrollView(
+                    key: const Key('company_tabs_scroll'),
+                    controller: _tabsController,
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    clipBehavior: Clip.none,
+                    child: Row(children: [
+                      for (final index in _visibleTabs) _companyTab(index),
+                    ]),
+                  ),
+                ),
+                if (_canScrollMore)
+                  Positioned(
+                      right: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                          child: Container(
+                        key: const Key('company_tabs_more_hint'),
+                        width: 38,
+                        alignment: Alignment.centerRight,
+                        decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                          begin: Alignment.centerLeft,
+                          end: Alignment.centerRight,
+                          colors: [
+                            Palette.paper.withValues(alpha: 0),
+                            Palette.paper
+                          ],
+                        )),
+                        child: const Icon(Icons.chevron_right_rounded,
+                            size: 23, color: Palette.muted),
+                      ))),
+              ])),
         ),
-      ),
-    ]),
-  );
+        const SizedBox(height: 7),
+        Expanded(
+          // Keep every visited company section alive. This preserves CRM filters,
+          // list position, form state and each section's own scroll position.
+          child: IndexedStack(
+            index: selected,
+            children: List<Widget>.generate(tabs.length, _companyPage),
+          ),
+        ),
+      ]),
+    );
   }
 }
