@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 /// A small notification-style badge for unresolved subordinate issues.
 /// Zero issues have no visual marker; 100+ is capped to keep narrow tabs tidy.

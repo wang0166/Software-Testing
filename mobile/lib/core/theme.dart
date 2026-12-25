@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 
 /// Pandora 软萌全局设计系统：莓果粉、奶油白、云朵紫、薄荷绿。
 /// 深色文字始终保持足够对比度，业务状态色和字段含义不变。
