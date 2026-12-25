@@ -603,10 +603,16 @@ class _CrmCustomersPageState extends State<CrmCustomersPage> {
                         style: TextStyle(fontWeight: FontWeight.w800)),
                     subtitle: Text('逾期 $overdue · 今日 $today · 未来3天 $upcoming'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) =>
-                                CrmFollowUpRemindersPage(app: widget.app))),
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) =>
+                              CrmFollowUpRemindersPage(app: widget.app)));
+                      if (!mounted || widget.app.user == null) return;
+                      setState(() {
+                        _remindersFuture = widget.app.crmGateway
+                            .followUpReminders(widget.app.user!);
+                      });
+                    },
                   ));
             }),
         Text('符合筛选的客户 $_total 条 · 每次加载 20 条',

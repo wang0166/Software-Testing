@@ -40,6 +40,7 @@ abstract class CrmGateway {
       required String note});
   Future<List<CrmAuditEntry>> audit(UserProfile user, String customerId);
   Future<CrmRevenueSummary> revenueSummary(UserProfile user);
+  Future<CrmCustomer> customerById(UserProfile user, String customerId);
   Future<CrmPage<CrmCustomer>> customers(UserProfile user,
       {String search = '',
       String category = '',
@@ -665,6 +666,10 @@ class DemoCrmGateway implements CrmGateway {
     }
     throw const AppFailure('无权查看此客户或客户不存在');
   }
+
+  @override
+  Future<CrmCustomer> customerById(UserProfile user, String customerId) async =>
+      _customerForUser(user, _authorizedCustomer(user, customerId));
 
   @override
   Future<CrmPage<CrmCustomer>> customers(UserProfile user,
@@ -1869,7 +1874,7 @@ class ApiCrmGateway implements CrmGateway {
         store = store ?? const FlutterSecureStorage();
 
   Future<dynamic> _request(String method, String path,
-      {Map<String, String>? query, Object? data}) async {
+      {Map<String, String>? query, Object? data, String? notFoundMessage}) async {
     final token = await store.read(key: 'pandora_access_token');
     if (token == null || token.isEmpty) {
       throw const AppFailure('登录已失效，请重新登录');
@@ -1905,7 +1910,7 @@ class ApiCrmGateway implements CrmGateway {
         throw const AppFailure('服务器拒绝访问：没有对应数据权限');
       }
       if (response.statusCode == 404) {
-        throw const AppFailure('二期接口尚未部署，请联系后端联调');
+        throw AppFailure(notFoundMessage ?? '二期接口尚未部署，请联系后端联调');
       }
       final envelope = mapOf(jsonDecode(utf8.decode(response.bodyBytes)));
       if (response.statusCode < 200 ||
@@ -1976,8 +1981,20 @@ class ApiCrmGateway implements CrmGateway {
     return listOf(data['items']).map((row) => mapOf(row)).toList();
   }
 
-  Future<CrmCustomer> changeCustomer(String id) async =>
-      CrmCustomer.fromJson(await _request('GET', _customerPath(id)));
+  Future<CrmCustomer> changeCustomer(String id) async {
+    if (id.trim().isEmpty) throw const AppFailure('客户编号缺失，请刷新后重试');
+    final data = await _request('GET', _customerPath(id),
+        notFoundMessage: '客户不存在或已无权查看，请刷新后重试');
+    final customer = CrmCustomer.fromJson(data);
+    if (customer.id != id || customer.name.trim().isEmpty) {
+      throw const AppFailure('客户档案与请求不符或信息不完整，请刷新后重试');
+    }
+    return customer;
+  }
+
+  @override
+  Future<CrmCustomer> customerById(UserProfile user, String customerId) async =>
+      _customerForUser(user, await changeCustomer(customerId));
 
   Future<void> decideChange(String id, bool approve) async {
     final response = mapOf(await _request('POST',

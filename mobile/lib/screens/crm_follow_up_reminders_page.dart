@@ -15,6 +15,7 @@ class CrmFollowUpRemindersPage extends StatefulWidget {
 
 class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
   late Future<List<CrmFollowUpReminder>> _future;
+  String? _openingActivity;
 
   @override
   void initState() {
@@ -31,31 +32,26 @@ class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
   }
 
   Future<void> _openCustomer(CrmFollowUpReminder reminder) async {
+    if (_openingActivity != null) return;
+    final user = widget.app.user;
+    if (user == null) return;
+    setState(() => _openingActivity = reminder.activityId);
     try {
-      final page = await widget.app.crmGateway.customers(widget.app.user!,
-          search: reminder.customerId, page: 1, size: 5);
-      CrmCustomer? customer;
-      for (final candidate in page.items) {
-        if (candidate.id == reminder.customerId) {
-          customer = candidate;
-          break;
-        }
-      }
-      final resolvedCustomer = customer;
-      if (resolvedCustomer == null || !mounted) return;
+      final customer = await widget.app.crmGateway
+          .customerById(user, reminder.customerId);
+      if (!mounted || widget.app.user?.id != user.id) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => CrmCustomerDetailPage(
-          app: widget.app,
-          customer: resolvedCustomer,
-        ),
+        builder: (_) => CrmCustomerDetailPage(app: widget.app, customer: customer),
       ));
-      if (mounted) await _refresh();
+      if (mounted && widget.app.user?.id == user.id) await _refresh();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('无法打开客户档案：$error')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _openingActivity = null);
     }
   }
 
@@ -64,6 +60,7 @@ class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
       ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
     if (filtered.isEmpty) return const Center(child: Text('暂无该类跟进任务'));
     return ListView.builder(
+        key: PageStorageKey('crm_reminders_$bucket'),
         padding: const EdgeInsets.all(16),
         itemCount: filtered.length,
         itemBuilder: (context, index) {
@@ -91,7 +88,11 @@ class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
                       if (item.ownerName.isNotEmpty) '记录人：${item.ownerName}',
                     ].join('\n'))),
                 isThreeLine: true,
-                trailing: const Icon(Icons.chevron_right),
+                trailing: _openingActivity == item.activityId
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.chevron_right),
                 onTap: () => _openCustomer(item),
               ));
         });
@@ -108,7 +109,8 @@ class _CrmFollowUpRemindersPageState extends State<CrmFollowUpRemindersPage> {
         body: FutureBuilder<List<CrmFollowUpReminder>>(
             future: _future,
             builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
+              if (snapshot.connectionState != ConnectionState.done &&
+                  !snapshot.hasData) {
                 return const Center(child: CircularProgressIndicator());
               }
               if (snapshot.hasError) {
